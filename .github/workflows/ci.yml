@@ -23,6 +23,8 @@ jobs:
         run: npm ci
       - name: Validate representative legacy imports
         run: npm run test:imports
+      - name: Check staging migration shell scripts
+        run: bash -n scripts/deploy-supabase.sh scripts/apply-migrations-via-api.sh
       - name: Audit production dependencies
         run: npm audit --audit-level=high
       - name: Build frontend
