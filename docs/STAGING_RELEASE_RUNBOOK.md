@@ -72,6 +72,7 @@ SUPABASE_STAGING_PROJECT_REF='<verified-staging-ref>' \
 SUPABASE_PRODUCTION_PROJECT_REF='<verified-production-ref>' \
 SUPABASE_STAGING_DB_URL='<staging-session-pooler-url>' \
 SUPABASE_STAGING_SERVICE_ROLE_KEY='<staging-service-role-key>' \
+SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY='<32+-character-random-passphrase>' \
 ./scripts/deploy-supabase.sh '<verified-staging-ref>'
 ```
 
@@ -98,10 +99,11 @@ Expected results:
 6. Original localStorage values remain unchanged.
 7. User A cannot read or alter User B records, and vice versa.
 
-The Node fixture tests cover deterministic data normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The final remote smoke test must use two independent, explicitly created staging Auth accounts and compare the records visible to each account.
+The Node fixture tests cover deterministic profile, transaction and ticket normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The protected staging workflow then creates two disposable Auth users with unique run-specific email identities, signs in as each via separate JWT sessions, checks PostgREST RLS visibility and writes, and deletes only those two temporary accounts in a \\`finally\\` cleanup block. These are real authenticated staging sessions, but not existing human-owned accounts.
 
 ## 6. Staging smoke-test checklist
 
+- [ ] The automated run creates and then successfully deletes its two disposable Auth accounts.
 - [ ] Login works for two separate staging accounts.
 - [ ] Each account can create/read/update/delete its own profile and transactions.
 - [ ] A cannot select, update, delete or attach ticket items to B's rows; B cannot do the reverse.
