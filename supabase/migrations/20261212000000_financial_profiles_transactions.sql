@@ -25,6 +25,7 @@ create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid()
     references auth.users(id) on delete cascade,
+  legacy_id text,
   type text not null check (type in ('income', 'expense')),
   description varchar(100) not null
     check (char_length(btrim(description)) between 2 and 100),
@@ -35,7 +36,8 @@ create table if not exists public.transactions (
   transaction_date date not null default (now() at time zone 'America/Argentina/Buenos_Aires')::date
     check (transaction_date <= (now() at time zone 'America/Argentina/Buenos_Aires')::date),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint transactions_user_legacy_id_key unique (user_id, legacy_id)
 );
 
 create index if not exists transactions_user_date_idx
