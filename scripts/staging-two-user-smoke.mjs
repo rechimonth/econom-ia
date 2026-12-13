@@ -87,6 +87,10 @@ try {
   const profileB = await clientB.from('profiles').select('user_id').eq('user_id', userB.id).maybeSingle();
   if (profileB.error || profileB.data?.user_id !== userB.id) fail('Auth signup did not create/read User B profile.');
   record('two separate Auth users can read only their own profile');
+  const profileCrossRead = await clientB.from('profiles').select('user_id').eq('user_id', userA.id).maybeSingle();
+  if (profileCrossRead.error) fail('User B profile isolation query failed.');
+  assert.equal(profileCrossRead.data, null, 'User B must not read User A profile');
+  record('User B cannot read User A profile');
 
   const transactionA = await clientA.from('transactions').insert({
     type: 'expense',
@@ -135,7 +139,7 @@ try {
 
   const itemsB = await clientB.from('ticket_items').select('id').eq('ticket_id', ticketA.data);
   if (itemsB.error) fail('User B ticket-item query failed.');
-  assert.equal(itemsB.data.length, 0, 'User B must not list User A ticket items');
+  assert.equal(itemsB.data?.length ?? 0, 0, 'User B must not list User A ticket items');
   record('User B cannot read User A ticket line items');
 
   const forged = await clientB.from('transactions').insert({
