@@ -4,7 +4,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set local search_path = public, extensions;
 
-select plan(57);
+select plan(61);
 
 -- Fixtures are inserted as database owner; new-user trigger creates profiles.
 insert into auth.users (
@@ -48,11 +48,16 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-0000000
 
 select is((select count(*)::integer from public.profiles), 1, 'User A sees only their own profile');
 select lives_ok(
-  $$insert into public.transactions (type, description, amount, category)
-    values ('expense', 'Compra de prueba A', 1000, 'Alimentos')$$,
+  $insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'expense', 'Compra de prueba A', 1000, 'Alimentos')$,
   'User A can create a transaction'
 );
 select is((select count(*)::integer from public.transactions), 1, 'User A can read their transaction');
+select throws_ok(
+  $insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'expense', 'Duplicado A', 1000, 'Alimentos')$,
+  '23505', null, 'User A cannot import the same legacy transaction twice'
+);
 select lives_ok(
   $$insert into public.budgets (name, category, period_start, limit_amount)
     values ('Alimentos diciembre', 'Alimentos', date '2026-12-01', 300000)$$,
@@ -67,13 +72,20 @@ select lives_ok(
 select is((select count(*)::integer from public.financial_goals), 1, 'User A can read their goal');
 select lives_ok(
   $$select public.create_ticket_with_items(
-    '{"id":"30000000-0000-4000-8000-000000000001","merchant":"Comercio A","purchase_date":"2026-12-10","total":150,"currency":"ARS","source":"manual"}'::jsonb,
+    '{"id":"30000000-0000-4000-8000-000000000001","legacy_id":"legacy-ticket-shared","merchant":"Comercio A","purchase_date":"2026-12-10","total":150,"currency":"ARS","source":"manual"}'::jsonb,
     '[{"description":"Yerba de prueba","quantity":1,"unit_price":150,"line_total":150}]'::jsonb
   )$$,
   'User A can atomically create a ticket with its items'
 );
 select is((select count(*)::integer from public.tickets), 1, 'User A can read their ticket');
 select is((select count(*)::integer from public.ticket_items), 1, 'User A can read their ticket item');
+select throws_ok(
+  $select public.create_ticket_with_items(
+    '{"merchant":"Comercio A duplicado","purchase_date":"2026-12-10","total":150,"currency":"ARS","source":"legacy","legacy_id":"legacy-ticket-shared"}'::jsonb,
+    '[]'::jsonb
+  )$,
+  '23505', null, 'User A cannot import the same legacy ticket twice'
+);
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
@@ -140,11 +152,20 @@ select throws_ok(
 );
 
 select lives_ok(
-  $$insert into public.transactions (type, description, amount, category)
-    values ('income', 'Ingreso de prueba B', 2000, 'Trabajo')$$,
+  $insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'income', 'Ingreso de prueba B', 2000, 'Trabajo')$,
   'User B can create their own transaction'
 );
 select is((select count(*)::integer from public.transactions), 1, 'User B can read their own transaction');
+select lives_ok(
+  $select public.create_ticket_with_items(
+    '{"merchant":"Comercio B","purchase_date":"2026-12-10","total":225,"currency":"ARS","source":"legacy","legacy_id":"legacy-ticket-shared"}'::jsonb,
+    '[{"description":"Arroz B","quantity":1,"unit_price":225,"line_total":225}]'::jsonb
+  )$,
+  'User B can import the same legacy ticket ID into their separate account'
+);
+select is((select count(*)::integer from public.tickets), 1, 'User B can read their own legacy ticket');
+
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
