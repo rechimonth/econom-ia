@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from './components/layout/Navbar';
 import { ToastProvider } from './components/feedback/ToastProvider';
 import CopilotWidget from './features/ai-advisor/CopilotWidget';
@@ -16,19 +16,29 @@ import NeighborhoodIndex from './features/dashboard/NeighborhoodIndex';
 import RetireeModeView from './features/dashboard/RetireeModeView';
 import UserProfileModal from './components/ui/UserProfileModal';
 
-import {
-  INITIAL_USER_PROFILE,
-  PRODUCTS_CATALOG,
-  RECENT_SCANNED_TICKETS,
-  INFLATION_BENCHMARK,
-} from './data/mockData';
-import {
-  getRecentTickets,
-  getUserProfile,
-  saveRecentTickets,
-  saveUserProfile,
-} from './services/storage';
+import { PRODUCTS_CATALOG, INFLATION_BENCHMARK } from './data/mockData';
+import { getFinancialProfile, saveFinancialProfile } from './services/financial/financialData';
+import { getSupabaseClient } from './services/supabase/client';
 import { Bot } from 'lucide-react';
+
+const EMPTY_PROFILE = {
+  name: 'Usuario',
+  email: '',
+  provincia: '',
+  ciudad: '',
+  barrio: '',
+  integrantesHogar: 1,
+  hijos: 0,
+  sueldoNeto: 0,
+  ingresosExtra: 0,
+  alquiler: 0,
+  expensasServicios: 0,
+  vehiculoGasto: 0,
+  educacionSalud: 0,
+  tarjetaCreditoPromedio: 0,
+  gastosFijosTotal: 0,
+  gastoSupermercadoMensual: 0,
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('lista');
@@ -37,8 +47,40 @@ export default function App() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [chatPrompt, setChatPrompt] = useState('');
 
-  const [userProfile, setUserProfile] = useState(() => getUserProfile(INITIAL_USER_PROFILE));
-  const [recentTickets, setRecentTickets] = useState(() => getRecentTickets(RECENT_SCANNED_TICKETS));
+  const [userProfile, setUserProfile] = useState(EMPTY_PROFILE);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
+  const [recentTickets, setRecentTickets] = useState([]);
+
+  const loadProfile = async () => {
+    setProfileLoading(true);
+    setProfileError('');
+    try {
+      const profile = await getFinancialProfile();
+      setUserProfile({ ...EMPTY_PROFILE, ...profile });
+    } catch (error) {
+      console.error('[profile] Unable to load the authenticated profile:', error);
+      setProfileError(error.message || 'No se pudo cargar tu perfil.');
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    getFinancialProfile()
+      .then((profile) => {
+        if (active) setUserProfile({ ...EMPTY_PROFILE, ...profile });
+      })
+      .catch((error) => {
+        console.error('[profile] Unable to load the authenticated profile:', error);
+        if (active) setProfileError(error.message || 'No se pudo cargar tu perfil.');
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const handleAskCopilot = (promptText) => {
     setChatPrompt(promptText);
@@ -46,17 +88,46 @@ export default function App() {
   };
 
   const handleAddScannedTicket = (ticket) => {
-    setRecentTickets((previousTickets) => {
-      const nextTickets = [ticket, ...previousTickets];
-      saveRecentTickets(nextTickets);
-      return nextTickets;
-    });
+    setRecentTickets((previousTickets) => [ticket, ...previousTickets]);
   };
 
-  const handleSaveProfile = (updatedProfile) => {
-    saveUserProfile(updatedProfile);
-    setUserProfile(updatedProfile);
+  const handleSaveProfile = async (updatedProfile) => {
+    const savedProfile = await saveFinancialProfile(updatedProfile);
+    setUserProfile({ ...EMPTY_PROFILE, ...savedProfile });
+    return savedProfile;
   };
+
+  const handleSignOut = async () => {
+    const { error } = await getSupabaseClient().auth.signOut();
+    if (error) {
+      console.error('[auth] Sign out failed:', error);
+    }
+  };
+
+  if (profileLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-emerald-400" />
+          <p className="mt-4 text-sm">Cargando tu perfil financiero…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (profileError) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+        <div className="max-w-md rounded-2xl border border-rose-500/30 bg-slate-900 p-6 text-center">
+          <h1 className="text-lg font-bold text-white">No pudimos cargar tu perfil</h1>
+          <p className="mt-2 text-sm text-slate-400">{profileError}</p>
+          <button type="button" onClick={loadProfile} className="mt-5 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ToastProvider>
@@ -66,6 +137,7 @@ export default function App() {
           setActiveTab={setActiveTab}
           userProfile={userProfile}
           onOpenProfile={() => setIsProfileOpen(true)}
+          onSignOut={handleSignOut}
           isMobileFrame={isMobileFrame}
           setIsMobileFrame={setIsMobileFrame}
           isRetireeMode={isRetireeMode}
