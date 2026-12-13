@@ -283,6 +283,15 @@ export async function importLegacyTransactions(legacyTransactions) {
   }
 
   const existingIds = new Set((existing || []).map((row) => row.legacy_id));
+  // Bind the legacy browser dataset to this account before the first insert.
+  // If a later row fails, the user can retry with the same account, but a
+  // different signed-in account cannot claim the remaining local records.
+  try {
+    window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id);
+  } catch {
+    // Per-record legacy_id uniqueness remains the database-side safeguard.
+  }
+
   let imported = 0;
   let skipped = invalid;
 
