@@ -14,7 +14,8 @@
     "local:stop": "bash scripts/start-local.sh stop",
     "local:status": "bash scripts/start-local.sh status",
     "supabase:deploy": "bash scripts/deploy-supabase.sh",
-    "supabase:migrate-api": "bash scripts/apply-migrations-via-api.sh"
+    "supabase:migrate-api": "bash scripts/apply-migrations-via-api.sh",
+    "test:imports": "node --test tests/legacy-import.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
