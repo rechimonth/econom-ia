@@ -27,7 +27,27 @@ BACKUP_ENCRYPTION_KEY="${SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY:-}"
 [ "$PROJECT_REF" != "$PRODUCTION_REF" ] || fail "Refusing to target the production project."
 [[ "$PROJECT_REF" =~ ^[a-z0-9-]{8,40}$ ]] || fail "The supplied staging project ref has an unexpected format."
 [[ "$DB_URL" == postgresql://* || "$DB_URL" == postgres://* ]] || fail "Set SUPABASE_STAGING_DB_URL to the staging Postgres session-pooler or direct connection URL."
-[[ "$DB_URL" == *"$PROJECT_REF"* ]] || fail "The DB connection URL does not identify the exact staging project ref."
+python3 - "$DB_URL" "$PROJECT_REF" <<'PY'
+import sys
+from urllib.parse import unquote, urlsplit
+
+parsed = urlsplit(sys.argv[1])
+expected_ref = sys.argv[2]
+username = unquote(parsed.username or "")
+host = (parsed.hostname or "").lower()
+
+direct = host == f"db.{expected_ref}.supabase.co"
+pooler = host.endswith(".pooler.supabase.com") and username == f"postgres.{expected_ref}"
+if not (direct or pooler):
+    print(
+        "ERROR: The PostgreSQL host/username do not identify the verified staging project. "
+        "Use the direct db.<ref>.supabase.co endpoint or the official Supabase pooler with "
+        "username postgres.<ref>.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
+
 [ -n "$SERVICE_ROLE_KEY" ] || fail "Set SUPABASE_STAGING_SERVICE_ROLE_KEY for read-only post-migration schema checks."
 [ -n "$BACKUP_ENCRYPTION_KEY" ] && [ "${#BACKUP_ENCRYPTION_KEY}" -ge 32 ] || fail "Set a staging backup encryption key of at least 32 characters."
 
