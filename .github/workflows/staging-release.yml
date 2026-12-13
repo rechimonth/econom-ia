@@ -45,6 +45,7 @@ jobs:
           [[ "$INPUT_PROJECT_REF" == "$SUPABASE_STAGING_PROJECT_REF" ]] || { echo "Typed project ref does not match the protected staging ref."; exit 1; }
           [[ -n "$SUPABASE_STAGING_DB_URL" ]] || { echo "Missing staging DB URL secret."; exit 1; }
           [[ -n "$SUPABASE_STAGING_SERVICE_ROLE_KEY" ]] || { echo "Missing staging-only service role secret."; exit 1; }
+          [[ -n "$SUPABASE_STAGING_ANON_KEY" ]] || { echo "Missing staging-only anon key secret."; exit 1; }
 
       - name: Checkout reviewed source
         uses: actions/checkout@v4
