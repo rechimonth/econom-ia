@@ -27,6 +27,8 @@ jobs:
       SUPABASE_PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
       SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
       SUPABASE_STAGING_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+      SUPABASE_STAGING_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+      SUPABASE_STAGING_URL: https://${{ vars.SUPABASE_STAGING_PROJECT_REF }}.supabase.co
       CONFIRM_STAGING_MIGRATION: ${{ inputs.apply_migrations && 'yes' || 'no' }}
       SUPABASE_BACKUP_DIR: ${{ runner.temp }}/econom-ia-staging-backup
     steps:
@@ -64,6 +66,20 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
           SUPABASE_YES: "yes"
         run: supabase test db --db-url "$SUPABASE_DB_URL" --yes
+
+      - name: Set up Node for authenticated staging smoke tests
+        if: inputs.apply_migrations
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install application dependencies for staging smoke tests
+        if: inputs.apply_migrations
+        run: npm ci
+
+      - name: Verify RLS with two disposable Auth users
+        if: inputs.apply_migrations
+        run: node scripts/staging-two-user-smoke.mjs
 
       - name: Upload private staging backup artifact
         if: always()
