@@ -16,6 +16,7 @@ Add these Environment secrets:
 - `SUPABASE_STAGING_DB_URL`: staging PostgreSQL session-pooler connection string from Supabase **Connect**. Keep the password URL-encoded. A direct connection may require IPv6 support on GitHub-hosted runners.
 - `SUPABASE_STAGING_SERVICE_ROLE_KEY`: staging service-role key, only for post-migration schema checks and creating/deleting the temporary smoke-test users. It must never be a production key.
 - `SUPABASE_STAGING_ANON_KEY`: staging anon/publishable key, used by the two independent user sessions during the staging smoke test.
+- `SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY`: a random passphrase of at least 32 characters, used to encrypt application schema/data/role dumps before artifact upload. Keep the key in the protected Environment, not in the repository.
 
 The protected workflow runs only from main after the staging PR has been reviewed and merged. When apply is selected, it runs the same two-user pgTAP file against the staging URL after the migrations. The pgTAP transaction rolls back its synthetic rows. The CLI release script does not need a production credential or production database URL. Do not add production credentials to the staging Environment.
 
@@ -41,7 +42,7 @@ The staging deployment script requires all of the following to match:
 - the PostgreSQL connection URL contains the expected staging ref
 - a service-role key scoped to staging is present for post-migration table checks
 
-It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The backup is uploaded only as a short-lived GitHub Actions artifact (three-day retention) from the protected staging Environment, and must not be committed to Git or uploaded to an uncontrolled public location.
+It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The application dumps are encrypted with AES-256-CBC using PBKDF2 (250,000 iterations) before upload, checksummed, and stored only as a short-lived GitHub Actions artifact (three-day retention) from the protected staging Environment. The encryption key remains in the protected Environment. Backups must not be committed to Git or uploaded to an uncontrolled public location.
 
 Supabase CLI dumps exclude Supabase-managed schemas such as Auth and Storage. For a full project recovery plan, also confirm the Supabase-managed backup/PITR configuration and a tested restore procedure in the dashboard. A schema/data dump alone is not a full Auth/Storage disaster-recovery backup.
 
@@ -60,7 +61,7 @@ SUPABASE_STAGING_SERVICE_ROLE_KEY='<staging-service-role-key>' \
 
 Inspect the backup manifest, checksum and `supabase db push --dry-run` output. A preview run does not apply migrations.
 
-Only after a reviewer approves the exact target and dry-run, run the same command with `CONFIRM_STAGING_MIGRATION=yes`. The script refuses a missing environment label, missing production deny-list, mismatched project ref, missing backup connection URL or missing staging service-role key.
+Only after a reviewer approves the exact target and dry-run, trigger the workflow again with `apply_migrations=true`, `confirm_managed_backup=true` and `confirm_staging_scope=true`. The required GitHub Environment reviewer must approve. The workflow refuses a missing environment label, missing production deny-list, mismatched project ref, missing backup connection URL, missing staging service-role/anon key or missing encryption key. It also requires an explicit attestation that Supabase-managed backup/PITR covers Auth and Storage and that a restore path is known.
 
 ## 5. Representative import validation
 
