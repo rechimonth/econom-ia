@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../supabase/client';
+import { getTransactions, STORAGE_KEYS } from '../storage';
 
 const PROFILE_COLUMNS = [
   'name',
@@ -194,4 +195,97 @@ export async function deleteFinancialTransaction(transactionId) {
   if (error) throw new Error('No se pudo eliminar el movimiento.');
   if (!data) throw new Error('El movimiento no existe o no tenés permiso para eliminarlo.');
   return data.id;
+}
+
+
+/**
+ * Returns browser-local transactions for an explicit, user-confirmed import.
+ * Nothing is removed from localStorage by this function.
+ */
+export function getLegacyTransactionImportPreview() {
+  const legacy = getTransactions();
+  return Array.isArray(legacy) ? legacy.filter((transaction) =>
+    transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
+  ) : [];
+}
+
+/**
+ * Import a user's old browser-local transactions into their currently
+ * authenticated account. Per-user legacy_id uniqueness makes retries safe.
+ */
+export async function importLegacyTransactions(legacyTransactions) {
+  if (!Array.isArray(legacyTransactions)) {
+    throw new Error('No se pudo leer el historial local para importar.');
+  }
+
+  const { supabase, user } = await getAuthenticatedUser();
+  const candidates = [];
+  let invalid = 0;
+
+  for (const legacy of legacyTransactions) {
+    try {
+      const legacyId = String(legacy?.id ?? '').trim();
+      if (!legacyId || legacyId.length > 160) {
+        invalid += 1;
+        continue;
+      }
+
+      const payload = validateTransaction(legacy);
+      candidates.push({ ...payload, user_id: user.id, legacy_id: legacyId });
+    } catch {
+      invalid += 1;
+    }
+  }
+
+  if (candidates.length === 0) {
+    return { imported: 0, skipped: invalid, total: legacyTransactions.length };
+  }
+
+  const legacyIds = [...new Set(candidates.map((item) => item.legacy_id))];
+  const { data: existing, error: lookupError } = await supabase
+    .from('transactions')
+    .select('legacy_id')
+    .eq('user_id', user.id)
+    .in('legacy_id', legacyIds);
+
+  if (lookupError) {
+    throw new Error('No se pudo comprobar qué movimientos locales ya fueron importados.');
+  }
+
+  const existingIds = new Set((existing || []).map((row) => row.legacy_id));
+  let imported = 0;
+  let skipped = invalid;
+
+  for (const candidate of candidates) {
+    if (existingIds.has(candidate.legacy_id)) {
+      skipped += 1;
+      continue;
+    }
+
+    const { error } = await supabase
+      .from('transactions')
+      .insert(candidate);
+
+    if (!error) {
+      imported += 1;
+      existingIds.add(candidate.legacy_id);
+      continue;
+    }
+
+    // A concurrent import may have inserted this same record after the
+    // initial lookup. Treat only the per-user idempotency conflict as skipped.
+    if (error.code === '23505') {
+      skipped += 1;
+      existingIds.add(candidate.legacy_id);
+      continue;
+    }
+
+    throw new Error('La importación se detuvo porque no se pudo guardar un movimiento. Los registros locales se conservaron.');
+  }
+
+  return { imported, skipped, total: legacyTransactions.length };
+}
+
+export function getLegacyTransactionStorageKey() {
+  return STORAGE_KEYS.transactions;
 }
