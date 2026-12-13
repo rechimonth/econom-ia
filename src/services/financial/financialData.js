@@ -2,15 +2,7 @@ import { hasLegacyProfileData, remoteProfileHasUserChanges, toProfilePayload } f
 import { getSupabaseClient } from '../supabase/client';
 import { getTransactions, getUserProfile } from '../storage';
 
-const PROFILE_COLUMNS = [
-  'name',
-  'email',
-  'provincia',
-  'ciudad',
-  'barrio',
-  'integrantesHogar',
-  'hijos',
-];
+
 
 function normalizeProfile(row, user) {
   const stored = row.profile_data && typeof row.profile_data === 'object'
@@ -358,24 +350,6 @@ export async function getLegacyFinancialProfileImportPreview() {
     blockedByOtherUser,
     alreadyImported,
   };
-}
-
-function remoteProfileHasUserChanges(row, user) {
-  if (!row) return false;
-  const defaultName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuario';
-  const profileData = row.profile_data && typeof row.profile_data === 'object'
-    ? row.profile_data
-    : {};
-
-  return Boolean(
-    (row.full_name && row.full_name !== defaultName && row.full_name !== 'Usuario')
-    || row.province
-    || row.city
-    || row.neighborhood
-    || Number(row.household_members || 1) !== 1
-    || Number(row.children || 0) !== 0
-    || Object.keys(profileData).length > 0
-  );
 }
 
 /**
