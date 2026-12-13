@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '../supabase/client';
-import { getTransactions, STORAGE_KEYS } from '../storage';
+import { getTransactions } from '../storage';
 
 const PROFILE_COLUMNS = [
   'name',
