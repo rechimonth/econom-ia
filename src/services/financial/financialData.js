@@ -430,7 +430,7 @@ export async function importLegacyFinancialProfile(legacyProfile) {
 
   const { data: current, error: readError } = await supabase
     .from('profiles')
-    .select('user_id, full_name, province, city, neighborhood, household_members, children, profile_data')
+    .select('user_id, full_name, province, city, neighborhood, household_members, children, profile_data, updated_at')
     .eq('user_id', user.id)
     .maybeSingle();
 
@@ -440,13 +440,20 @@ export async function importLegacyFinancialProfile(legacyProfile) {
   }
 
   const payload = toProfilePayload(legacyProfile, user.id);
-  const { data, error } = await supabase
-    .from('profiles')
-    .upsert(payload, { onConflict: 'user_id' })
-    .select('user_id, full_name, province, city, neighborhood, household_members, children, profile_data')
-    .single();
+  const profileSelect = 'user_id, full_name, province, city, neighborhood, household_members, children, profile_data, updated_at';
+  // Optimistic concurrency: update only the exact version inspected above.
+  // A simultaneous edit from another tab/session must win over this import.
+  const writeQuery = current
+    ? supabase.from('profiles')
+      .update(payload)
+      .eq('user_id', user.id)
+      .eq('updated_at', current.updated_at)
+    : supabase.from('profiles').insert(payload);
+  const { data, error } = await writeQuery.select(profileSelect).maybeSingle();
 
-  if (error) throw new Error('No se pudo importar el perfil. El registro antiguo sigue intacto en este navegador.');
+  if (error || !data) {
+    throw new Error('Tu perfil cambió o no se pudo importar. No sobrescribimos datos recientes; actualizá la pantalla y revisá el perfil.');
+  }
 
   try {
     window.localStorage.setItem(LEGACY_PROFILE_IMPORT_OWNER_KEY, user.id);
