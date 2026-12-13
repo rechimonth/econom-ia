@@ -55,7 +55,7 @@ export default function BudgetManager() {
     const end = getMonthEnd(budget.period_start);
     const spent = transactions
       .filter((transaction) => transaction.type === 'expense'
-        && transaction.category.toLowerCase() === budget.category.toLowerCase()
+        && String(transaction.category || '').toLowerCase() === String(budget.category || '').toLowerCase()
         && transaction.date >= budget.period_start
         && transaction.date <= end)
       .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
