@@ -8,15 +8,6 @@ const PROFILE_COLUMNS = [
   'barrio',
   'integrantesHogar',
   'hijos',
-  'sueldoNeto',
-  'ingresosExtra',
-  'alquiler',
-  'expensasServicios',
-  'vehiculoGasto',
-  'educacionSalud',
-  'tarjetaCreditoPromedio',
-  'gastosFijosTotal',
-  'gastoSupermercadoMensual',
 ];
 
 function normalizeProfile(row, user) {
@@ -135,7 +126,9 @@ function validateTransaction(transaction) {
   }
 
   const date = String(transaction.date || '');
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || date > new Date().toLocaleDateString('en-CA')) {
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || date > today) {
     throw new Error('La fecha del movimiento no es válida.');
   }
 
