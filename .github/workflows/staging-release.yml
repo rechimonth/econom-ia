@@ -58,8 +58,15 @@ jobs:
         shell: bash
         run: ./scripts/deploy-supabase.sh "$SUPABASE_STAGING_PROJECT_REF"
 
+      - name: Run the two-user pgTAP isolation suite against staging
+        if: inputs.apply_migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
+          SUPABASE_YES: "yes"
+        run: supabase test db --db-url "$SUPABASE_DB_URL" --yes
+
       - name: Upload private staging backup artifact
-        if: always() && hashFiles(format('{0}/**', env.SUPABASE_BACKUP_DIR)) != ''
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: econom-ia-staging-backup-${{ github.run_id }}
