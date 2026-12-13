@@ -8,7 +8,8 @@ import {
   Monitor,
   Zap,
   Building2,
-  Heart
+  Heart,
+  LogOut
 } from 'lucide-react';
 
 export default function Navbar({
@@ -16,6 +17,7 @@ export default function Navbar({
   setActiveTab,
   userProfile,
   onOpenProfile,
+  onSignOut,
   isMobileFrame,
   setIsMobileFrame,
   isRetireeMode,
@@ -92,6 +94,16 @@ export default function Navbar({
               <span className="block font-medium leading-none text-slate-100">{userProfile.name.split(' ')[0]}</span>
               <span className="text-[10px] text-slate-400">{userProfile.barrio || userProfile.ciudad}</span>
             </div>
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">Salir</span>
           </button>
         </div>
       </div>
