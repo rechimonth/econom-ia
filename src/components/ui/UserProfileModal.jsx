@@ -14,8 +14,6 @@ import {
 } from 'lucide-react';
 
 export default function UserProfileModal({ isOpen, onClose, userProfile, onSaveProfile }) {
-  if (!isOpen) return null;
-
   const [form, setForm] = useState({ ...userProfile });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -27,6 +25,8 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, onSaveP
     setSavedSuccess(false);
     setSaveError('');
   }, [isOpen, userProfile]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
