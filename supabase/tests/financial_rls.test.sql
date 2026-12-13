@@ -48,14 +48,14 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-0000000
 
 select is((select count(*)::integer from public.profiles), 1, 'User A sees only their own profile');
 select lives_ok(
-  $insert into public.transactions (legacy_id, type, description, amount, category)
-    values ('legacy-transaction-shared', 'expense', 'Compra de prueba A', 1000, 'Alimentos')$,
+  $$insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'expense', 'Compra de prueba A', 1000, 'Alimentos')$$,
   'User A can create a transaction'
 );
 select is((select count(*)::integer from public.transactions), 1, 'User A can read their transaction');
 select throws_ok(
-  $insert into public.transactions (legacy_id, type, description, amount, category)
-    values ('legacy-transaction-shared', 'expense', 'Duplicado A', 1000, 'Alimentos')$,
+  $$insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'expense', 'Duplicado A', 1000, 'Alimentos')$$,
   '23505', null, 'User A cannot import the same legacy transaction twice'
 );
 select lives_ok(
@@ -80,10 +80,10 @@ select lives_ok(
 select is((select count(*)::integer from public.tickets), 1, 'User A can read their ticket');
 select is((select count(*)::integer from public.ticket_items), 1, 'User A can read their ticket item');
 select throws_ok(
-  $select public.create_ticket_with_items(
+  $$select public.create_ticket_with_items(
     '{"merchant":"Comercio A duplicado","purchase_date":"2026-12-10","total":150,"currency":"ARS","source":"legacy","legacy_id":"legacy-ticket-shared"}'::jsonb,
     '[]'::jsonb
-  )$,
+  )$$,
   '23505', null, 'User A cannot import the same legacy ticket twice'
 );
 
@@ -152,16 +152,16 @@ select throws_ok(
 );
 
 select lives_ok(
-  $insert into public.transactions (legacy_id, type, description, amount, category)
-    values ('legacy-transaction-shared', 'income', 'Ingreso de prueba B', 2000, 'Trabajo')$,
+  $$insert into public.transactions (legacy_id, type, description, amount, category)
+    values ('legacy-transaction-shared', 'income', 'Ingreso de prueba B', 2000, 'Trabajo')$$,
   'User B can create their own transaction'
 );
 select is((select count(*)::integer from public.transactions), 1, 'User B can read their own transaction');
 select lives_ok(
-  $select public.create_ticket_with_items(
+  $$select public.create_ticket_with_items(
     '{"merchant":"Comercio B","purchase_date":"2026-12-10","total":225,"currency":"ARS","source":"legacy","legacy_id":"legacy-ticket-shared"}'::jsonb,
     '[{"description":"Arroz B","quantity":1,"unit_price":225,"line_total":225}]'::jsonb
-  )$,
+  )$$,
   'User B can import the same legacy ticket ID into their separate account'
 );
 select is((select count(*)::integer from public.tickets), 1, 'User B can read their own legacy ticket');
