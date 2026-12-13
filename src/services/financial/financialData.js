@@ -218,10 +218,11 @@ export async function getLegacyTransactionImportPreview() {
   }
 
   return {
-    transactions: Array.isArray(legacy) ? legacy.filter((transaction) =>
+    transactions: ownerId ? [] : (Array.isArray(legacy) ? legacy.filter((transaction) =>
       transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
-    ) : [],
+    ) : []),
     blockedByOtherUser: Boolean(ownerId && ownerId !== user.id),
+    alreadyImported: ownerId === user.id,
   };
 }
 
@@ -264,6 +265,9 @@ export async function importLegacyTransactions(legacyTransactions) {
   }
 
   if (candidates.length === 0) {
+    if (legacyTransactions.length > 0) {
+      try { window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id); } catch {}
+    }
     return { imported: 0, skipped: invalid, total: legacyTransactions.length };
   }
 
