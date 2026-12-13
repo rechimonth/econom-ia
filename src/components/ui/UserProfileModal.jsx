@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   X, 
   UserCircle, 
@@ -18,15 +18,30 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, onSaveP
 
   const [form, setForm] = useState({ ...userProfile });
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    setForm({ ...userProfile });
+    setSavedSuccess(false);
+    setSaveError('');
+  }, [isOpen, userProfile]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSaveProfile(form);
-    setSavedSuccess(true);
-    setTimeout(() => {
-      setSavedSuccess(false);
-      onClose();
-    }, 800);
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      await onSaveProfile(form);
+      setSavedSuccess(true);
+      window.setTimeout(onClose, 450);
+    } catch (error) {
+      console.error('[profile] Save failed:', error);
+      setSaveError(error.message || 'No se pudo guardar el perfil.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const totalIngresos = Number(form.sueldoNeto || 0) + Number(form.ingresosExtra || 0);
@@ -113,7 +128,8 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, onSaveP
                 <input
                   type="email"
                   value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  readOnly
+                  disabled
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white outline-none focus:border-sky-500"
                 />
               </div>
@@ -243,20 +259,24 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, onSaveP
             </div>
           </div>
 
+          {saveError && <p className="text-sm text-rose-300" role="alert">{saveError}</p>}
+
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-slate-400 hover:text-white"
+              disabled={isSaving}
+              className="px-4 py-2 rounded-xl text-slate-400 hover:text-white disabled:opacity-50"
             >
               Cerrar
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold text-xs shadow-md shadow-sky-500/20 transition flex items-center gap-1.5"
+              disabled={isSaving}
+              className="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold text-xs shadow-md shadow-sky-500/20 transition flex items-center gap-1.5 disabled:cursor-wait disabled:opacity-60"
             >
               {savedSuccess ? <Check className="w-4 h-4 text-slate-950" /> : <Save className="w-4 h-4" />}
-              <span>{savedSuccess ? 'Guardado!' : 'Guardar Perfil'}</span>
+              <span>{isSaving ? 'Guardando…' : savedSuccess ? 'Guardado!' : 'Guardar Perfil'}</span>
             </button>
           </div>
         </form>
