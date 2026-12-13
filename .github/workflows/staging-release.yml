@@ -1,0 +1,68 @@
+name: Supabase staging release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_project_ref:
+        description: "Type the exact SUPABASE_STAGING_PROJECT_REF"
+        required: true
+        type: string
+      apply_migrations:
+        description: "Apply pending migrations after backup and dry-run (false = preview only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Backup, preview and optionally migrate staging
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      SUPABASE_ENVIRONMENT: staging
+      SUPABASE_STAGING_PROJECT_REF: ${{ vars.SUPABASE_STAGING_PROJECT_REF }}
+      SUPABASE_PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
+      SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
+      SUPABASE_STAGING_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+      CONFIRM_STAGING_MIGRATION: ${{ inputs.apply_migrations && 'yes' || 'no' }}
+      SUPABASE_BACKUP_DIR: ${{ runner.temp }}/econom-ia-staging-backup
+    steps:
+      - name: Require the reviewed main branch
+        shell: bash
+        env:
+          INPUT_PROJECT_REF: ${{ inputs.confirm_staging_project_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "Run this workflow only from main after the staging PR has been reviewed and merged."; exit 1; }
+          [[ -n "$SUPABASE_STAGING_PROJECT_REF" ]] || { echo "Missing staging project ref in the protected staging Environment."; exit 1; }
+          [[ -n "$SUPABASE_PRODUCTION_PROJECT_REF" ]] || { echo "Missing production ref deny-list."; exit 1; }
+          [[ "$SUPABASE_STAGING_PROJECT_REF" != "$SUPABASE_PRODUCTION_PROJECT_REF" ]] || { echo "Staging and production refs must differ."; exit 1; }
+          [[ "$INPUT_PROJECT_REF" == "$SUPABASE_STAGING_PROJECT_REF" ]] || { echo "Typed project ref does not match the protected staging ref."; exit 1; }
+          [[ -n "$SUPABASE_STAGING_DB_URL" ]] || { echo "Missing staging DB URL secret."; exit 1; }
+          [[ -n "$SUPABASE_STAGING_SERVICE_ROLE_KEY" ]] || { echo "Missing staging-only service role secret."; exit 1; }
+
+      - name: Checkout reviewed source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+
+      - name: Back up staging, preview and optionally apply migrations
+        shell: bash
+        run: ./scripts/deploy-supabase.sh "$SUPABASE_STAGING_PROJECT_REF"
+
+      - name: Upload private staging backup artifact
+        if: always() && hashFiles(format('{0}/**', env.SUPABASE_BACKUP_DIR)) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: econom-ia-staging-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/econom-ia-staging-backup/
+          if-no-files-found: warn
+          retention-days: 3
