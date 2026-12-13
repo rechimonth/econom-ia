@@ -44,6 +44,22 @@ The staging deployment script requires all of the following to match:
 
 It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The application dumps are encrypted with AES-256-CBC using PBKDF2 (250,000 iterations) before upload, checksummed, and stored only as a short-lived GitHub Actions artifact (three-day retention) from the protected staging Environment. The encryption key remains in the protected Environment. Backups must not be committed to Git or uploaded to an uncontrolled public location.
 
+### Restoring the application dump (staging only)
+
+Download the short-lived artifact to a protected machine, export the exact same staging backup encryption key as `SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY`, and verify its contents before decryption:
+
+```bash
+sha256sum -c SHA256SUMS
+for file in roles schema data; do
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 \
+    -in "${file}.sql.enc" \
+    -out "${file}.sql" \
+    -pass env:SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY
+done
+```
+
+Do not restore over production. Restore into a clean staging recovery project or follow Supabase's documented restore procedure with the platform-managed Auth/Storage backup as well. Application dumps alone are not a complete project restore.
+
 Supabase CLI dumps exclude Supabase-managed schemas such as Auth and Storage. For a full project recovery plan, also confirm the Supabase-managed backup/PITR configuration and a tested restore procedure in the dashboard. A schema/data dump alone is not a full Auth/Storage disaster-recovery backup.
 
 ## 4. Preview-only first
