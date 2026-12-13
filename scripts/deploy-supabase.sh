@@ -18,6 +18,7 @@ PRODUCTION_REF="${SUPABASE_PRODUCTION_PROJECT_REF:-}"
 DB_URL="${SUPABASE_STAGING_DB_URL:-}"
 SERVICE_ROLE_KEY="${SUPABASE_STAGING_SERVICE_ROLE_KEY:-}"
 APPLY="${CONFIRM_STAGING_MIGRATION:-no}"
+BACKUP_ENCRYPTION_KEY="${SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY:-}"
 
 [ "$ENVIRONMENT" = "staging" ] || fail "Set SUPABASE_ENVIRONMENT=staging. This script refuses unspecified or production environments."
 [ -n "$STAGING_REF" ] || fail "Set SUPABASE_STAGING_PROJECT_REF to the verified staging project ref."
@@ -28,6 +29,7 @@ APPLY="${CONFIRM_STAGING_MIGRATION:-no}"
 [[ "$DB_URL" == postgresql://* || "$DB_URL" == postgres://* ]] || fail "Set SUPABASE_STAGING_DB_URL to the staging Postgres session-pooler or direct connection URL."
 [[ "$DB_URL" == *"$PROJECT_REF"* ]] || fail "The DB connection URL does not identify the exact staging project ref."
 [ -n "$SERVICE_ROLE_KEY" ] || fail "Set SUPABASE_STAGING_SERVICE_ROLE_KEY for read-only post-migration schema checks."
+[ -n "$BACKUP_ENCRYPTION_KEY" ] && [ "${#BACKUP_ENCRYPTION_KEY}" -ge 32 ] || fail "Set a staging backup encryption key of at least 32 characters."
 
 if command -v supabase >/dev/null 2>&1; then
   CLI=(supabase)
@@ -47,6 +49,7 @@ project_ref=$PROJECT_REF
 created_at_utc=$STAMP
 git_commit=${GITHUB_SHA:-local}
 backup_scope=application_schema_and_data_plus_custom_roles
+backup_encryption=AES-256-CBC_PBKDF2_250000_iterations
 EOF
 
 echo "==> Creating pre-migration backup for staging ref $PROJECT_REF"
@@ -57,12 +60,20 @@ echo "==> Creating pre-migration backup for staging ref $PROJECT_REF"
 for file in "$BACKUP_DIR/roles.sql" "$BACKUP_DIR/schema.sql" "$BACKUP_DIR/data.sql"; do
   [ -s "$file" ] || fail "Backup file is missing or empty: $(basename "$file")"
 done
+for file in roles.sql schema.sql data.sql; do
+  openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 \
+    -in "$BACKUP_DIR/$file" \
+    -out "$BACKUP_DIR/$file.enc" \
+    -pass env:SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY
+done
 (
   cd "$BACKUP_DIR"
-  sha256sum roles.sql schema.sql data.sql > SHA256SUMS
+  sha256sum roles.sql.enc schema.sql.enc data.sql.enc > SHA256SUMS
+  sha256sum -c SHA256SUMS
 )
-chmod 600 "$BACKUP_DIR"/*.sql "$BACKUP_DIR"/SHA256SUMS "$BACKUP_DIR"/manifest.txt
-echo "    Backup and SHA-256 manifest created at $BACKUP_DIR"
+rm -f "$BACKUP_DIR/roles.sql" "$BACKUP_DIR/schema.sql" "$BACKUP_DIR/data.sql"
+chmod 600 "$BACKUP_DIR"/*.enc "$BACKUP_DIR"/SHA256SUMS "$BACKUP_DIR"/manifest.txt
+echo "    Encrypted backup and SHA-256 manifest created at $BACKUP_DIR"
 
 echo "==> Previewing unapplied migrations (no schema changes will be made)"
 "${CLI[@]}" db push --db-url "$DB_URL" --dry-run
