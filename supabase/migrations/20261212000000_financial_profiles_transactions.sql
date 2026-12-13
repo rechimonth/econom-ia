@@ -32,8 +32,8 @@ create table if not exists public.transactions (
   currency varchar(3) not null default 'ARS'
     check (currency ~ '^[A-Z]{3}$'),
   category varchar(60) not null default 'General',
-  transaction_date date not null default current_date
-    check (transaction_date <= current_date),
+  transaction_date date not null default (now() at time zone 'America/Argentina/Buenos_Aires')::date
+    check (transaction_date <= (now() at time zone 'America/Argentina/Buenos_Aires')::date),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -53,7 +53,11 @@ begin
   new.updated_at = now();
   return new;
 end;
-$$;
+$;
+
+revoke all on function public.set_updated_at() from public;
+revoke all on function public.set_updated_at() from anon;
+revoke all on function public.set_updated_at() from authenticated;
 
 drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
