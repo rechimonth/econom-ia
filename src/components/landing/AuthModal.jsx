@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { X, Mail, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { getSupabaseClient } from '../../services/supabase/client';
 
-export default function AuthModal({ isOpen, onClose, onSuccess }) {
+export default function AuthModal({ isOpen, mode = 'signup', onClose, onSuccess }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('idle');
   const [message, setMessage] = useState('');
@@ -22,8 +22,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
         options: {
-          emailRedirectTo: `${window.location.origin}/#app`,
-          shouldCreateUser: true,
+          emailRedirectTo: window.location.origin,
+          shouldCreateUser: mode !== 'signin',
         },
       });
 
@@ -69,7 +69,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
             <Mail className="h-6 w-6" />
           </div>
 
-          <h2 id="auth-title" className="text-2xl font-black text-white">Entrá a Econom-IA</h2>
+          <h2 id="auth-title" className="text-2xl font-black text-white">{mode === 'signin' ? 'Iniciá sesión en Econom-IA' : 'Creá tu cuenta en Econom-IA'}</h2>
           <p className="mt-2 text-sm leading-6 text-slate-400">
             Usamos un enlace mágico para que puedas entrar sin recordar contraseñas.
           </p>
@@ -115,7 +115,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                 disabled={status === 'loading'}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3.5 font-black text-slate-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60"
               >
-                {status === 'loading' ? 'Enviando…' : 'Recibir enlace seguro'}
+                {status === 'loading' ? 'Enviando…' : mode === 'signin' ? 'Enviar enlace para ingresar' : 'Crear cuenta y recibir enlace'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
