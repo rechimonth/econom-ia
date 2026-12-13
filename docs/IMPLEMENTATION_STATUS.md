@@ -28,6 +28,10 @@ The work is isolated from production. No merge, deployment, remote migration, or
 - Protected the `#app` route behind a valid Supabase session.
 - Added sign-out from the application navigation.
 - Removed the fake initial profile and demo ticket history from the authenticated App bootstrap.
+- Added `supabase/tests/financial_rls.test.sql` with pgTAP coverage for profile/transaction RLS isolation, forged owner IDs, and owner CRUD.
+- Patched the backend lockfile to body-parser 2.4.0, ip-address 10.7.4, and qs 6.16.1.
+- Patched the frontend to Vite 6.4.4 and source-map-js 1.2.2.
+- Hardened CI permissions to `contents: read`; removed the workflow's direct lockfile commit/push path and unnecessary lockfile reconciliation step.
 
 ### Important behavior and limitations
 
@@ -45,25 +49,27 @@ The work is isolated from production. No merge, deployment, remote migration, or
 - Created a dedicated branch from `main`.
 - Reviewed the affected source files and their existing contracts before modification.
 - Confirmed the migration, service, hook, session guard, profile form, and movement UI changes are present on the work branch.
+- GitHub Actions run `49053415379` passed on commit `f0eb5dfb99b97c27438e643fed76a7dee53c4f2b`: frontend install, high-severity dependency audit, and Vite production build passed; backend install, high-severity dependency audit, and Node syntax checks passed.
+- Dependency audit findings from the first PR run were remediated with patched lockfile versions.
+- CI workflow now uses read-only repository permissions and no longer pushes lockfile changes directly to `main`.
 
 ### Not yet verified
 
-The current execution environment could not resolve `github.com` for a local clone, so the frontend build and backend checks have not been run locally.
-
-The migration has not been applied to Supabase local, staging, or production.
-
-RLS isolation between two real test identities has not yet been executed. Do not treat the security objective as fully verified until those tests pass.
+- The latest CI run for the subsequently hardened workflow and the newly added pgTAP test file is pending.
+- The pgTAP RLS integration test has been authored but has not yet been run against a local Supabase database.
+- The current execution environment could not resolve `github.com` for a local clone, so no local build or Supabase stack could be run here.
+- The migration has not been applied to Supabase local, staging, or production.
+- RLS isolation must not be treated as verified until the pgTAP test and manual two-user checks pass.
 
 ### Required next verification
 
-1. Clone this branch in a network-enabled environment.
-2. Run `npm ci` and `npm run build`.
-3. Run `npm --prefix server ci` and backend syntax checks.
-4. Start a local Supabase stack.
-5. Apply the migration locally.
-6. Test two separate Auth users and prove they cannot read, update, or delete each other's profiles or transactions.
-7. Test create, read, update, and delete for a transaction under each user.
-8. Only after local verification, review the draft PR and plan a separately approved staging migration.
+1. Confirm the latest GitHub Actions run passes.
+2. Clone this branch in a network-enabled environment.
+3. Start a local Supabase stack and apply the migration.
+4. Run `supabase test db` and verify the RLS pgTAP test passes.
+5. Test create, read, update, and delete for a transaction under two independent authenticated users.
+6. Complete the user-confirmed import of pre-existing localStorage data before deleting or migrating any browser records.
+7. Only after local verification, review the draft PR and plan a separately approved staging migration.
 
 ## Remaining work
 
