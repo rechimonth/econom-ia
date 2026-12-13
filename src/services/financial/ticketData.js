@@ -42,7 +42,10 @@ function validateTicket(ticket) {
   const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 
   if (merchant.length < 2 || merchant.length > 120) throw new Error('Ingresá el nombre del comercio.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) throw new Error('La fecha del ticket no es válida.');
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00.000Z') : null;
+  const isRealDate = parsedDate && Number.isFinite(parsedDate.getTime())
+    && parsedDate.toISOString().slice(0, 10) === date;
+  if (!isRealDate || date > today) throw new Error('La fecha del ticket no es válida.');
   if (!Number.isFinite(total) || total <= 0 || total > 999999999999.99) throw new Error('El total del ticket no es válido.');
 
   const items = Array.isArray(ticket.items) ? ticket.items.slice(0, 100).map((item) => {
@@ -67,8 +70,8 @@ function validateTicket(ticket) {
     currency: /^[A-Z]{3}$/.test(String(ticket.currency || 'ARS').toUpperCase())
       ? String(ticket.currency || 'ARS').toUpperCase()
       : 'ARS',
-    ocr_text: String(ticket.rawText || '').slice(0, 12000),
-    ocr_confidence: Number.isFinite(Number(ticket.confidence)) ? Math.max(0, Math.min(100, Number(ticket.confidence))) : null,
+    ocr_text: '', // Minimize receipt data retention; raw text can include payment or loyalty identifiers.
+    ocr_confidence: ticket.confidence !== null && ticket.confidence !== undefined && Number.isFinite(Number(ticket.confidence)) ? Math.max(0, Math.min(100, Number(ticket.confidence))) : null,
     source: ['ocr', 'manual', 'legacy'].includes(ticket.source) ? ticket.source : 'manual',
     items,
   };
@@ -286,7 +289,7 @@ export async function scanTicketImage(file) {
     total: Number(result.total),
     currency: result.currency || 'ARS',
     confidence: Number(result.confidence) || 0,
-    rawText: result.raw_text || '',
+    rawText: '',
     source: 'ocr',
     items: Array.isArray(result.items) ? result.items.map((item) => ({
       description: item.description || '',
