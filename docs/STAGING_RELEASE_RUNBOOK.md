@@ -14,7 +14,8 @@ In GitHub, create an Environment named `staging` and configure at least one requ
 Add these Environment secrets:
 
 - `SUPABASE_STAGING_DB_URL`: staging PostgreSQL session-pooler connection string from Supabase **Connect**. Keep the password URL-encoded. A direct connection may require IPv6 support on GitHub-hosted runners.
-- `SUPABASE_STAGING_SERVICE_ROLE_KEY`: staging service-role key, only for checking whether the expected Data API tables exist after migration. It must never be a production key.
+- `SUPABASE_STAGING_SERVICE_ROLE_KEY`: staging service-role key, only for post-migration schema checks and creating/deleting the temporary smoke-test users. It must never be a production key.
+- `SUPABASE_STAGING_ANON_KEY`: staging anon/publishable key, used by the two independent user sessions during the staging smoke test.
 
 The protected workflow runs only from main after the staging PR has been reviewed and merged. When apply is selected, it runs the same two-user pgTAP file against the staging URL after the migrations. The pgTAP transaction rolls back its synthetic rows. The CLI release script does not need a production credential or production database URL. Do not add production credentials to the staging Environment.
 
