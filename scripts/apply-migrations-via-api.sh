@@ -1,7 +1,5 @@
-# Disabled: this legacy Management API path bypassed the standard staged CLI release gate.
-# Use scripts/deploy-supabase.sh, which requires an explicit staging identity, a backup,
-# a dry-run and a separate apply confirmation. Production is intentionally not supported.
 #!/usr/bin/env bash
+# Disabled legacy bypass. Use deploy-supabase.sh with the staging safety gates.
 set -euo pipefail
-echo 'This migration path is disabled. Use scripts/deploy-supabase.sh with a verified staging project.' >&2
+echo 'This legacy Management API migration path is disabled. Use scripts/deploy-supabase.sh with a verified staging project, backup and dry-run.' >&2
 exit 2
