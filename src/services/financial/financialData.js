@@ -199,6 +199,7 @@ export async function deleteFinancialTransaction(transactionId) {
 
 
 const LEGACY_IMPORT_OWNER_KEY = 'economia_transactions_import_owner';
+const LEGACY_IMPORT_COMPLETED_KEY = 'economia_transactions_import_completed_owner';
 
 /**
  * Returns browser-local transactions for an explicit, user-confirmed import.
@@ -209,20 +210,27 @@ export async function getLegacyTransactionImportPreview() {
   const { user } = await getAuthenticatedUser();
   const legacy = getTransactions();
   let ownerId = null;
+  let completedOwnerId = null;
 
   try {
     ownerId = window.localStorage.getItem(LEGACY_IMPORT_OWNER_KEY);
+    completedOwnerId = window.localStorage.getItem(LEGACY_IMPORT_COMPLETED_KEY);
   } catch {
     // The actual transaction read already degrades to an empty list when
     // browser storage is unavailable.
   }
 
+  const blockedByOtherUser = Boolean(ownerId && ownerId !== user.id);
+  const alreadyImported = completedOwnerId === user.id;
+
   return {
-    transactions: ownerId ? [] : (Array.isArray(legacy) ? legacy.filter((transaction) =>
-      transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
-    ) : []),
-    blockedByOtherUser: Boolean(ownerId && ownerId !== user.id),
-    alreadyImported: ownerId === user.id,
+    transactions: blockedByOtherUser || alreadyImported
+      ? []
+      : (Array.isArray(legacy) ? legacy.filter((transaction) =>
+          transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
+        ) : []),
+    blockedByOtherUser,
+    alreadyImported,
   };
 }
 
@@ -266,7 +274,10 @@ export async function importLegacyTransactions(legacyTransactions) {
 
   if (candidates.length === 0) {
     if (legacyTransactions.length > 0) {
-      try { window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id); } catch {}
+      try {
+        window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id);
+        window.localStorage.setItem(LEGACY_IMPORT_COMPLETED_KEY, user.id);
+      } catch {}
     }
     return { imported: 0, skipped: invalid, total: legacyTransactions.length };
   }
@@ -324,7 +335,7 @@ export async function importLegacyTransactions(legacyTransactions) {
 
   if (candidates.length > 0) {
     try {
-      window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id);
+      window.localStorage.setItem(LEGACY_IMPORT_COMPLETED_KEY, user.id);
     } catch {
       // Database-side legacy_id uniqueness still protects same-account retries.
     }
