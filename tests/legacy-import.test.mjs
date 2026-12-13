@@ -7,6 +7,7 @@ import {
   normalizeLegacyTicket,
   isImportableLegacyTicket,
   isValidLegacyIsoDate,
+  normalizeFinancialTransaction,
 } from '../src/services/financial/legacyImport.mjs';
 
 const TODAY = '2026-12-13';
@@ -134,4 +135,47 @@ test('ticket normalization never mutates the old browser record', () => {
   const before = structuredClone(legacy);
   normalizeLegacyTicket(legacy);
   assert.deepEqual(legacy, before);
+});
+
+
+test('legacy transaction fixture maps valid income and expenses', () => {
+  const expense = normalizeFinancialTransaction({
+    type: 'expense',
+    description: 'Alquiler',
+    amount: '260000',
+    category: 'Vivienda',
+    date: '2026-12-11',
+  }, TODAY);
+  assert.deepEqual(expense, {
+    type: 'expense',
+    description: 'Alquiler',
+    amount: 260000,
+    currency: 'ARS',
+    category: 'Vivienda',
+    transaction_date: '2026-12-11',
+  });
+
+  const income = normalizeFinancialTransaction({
+    type: 'income',
+    description: 'Sueldo',
+    amount: '1250000',
+    date: '2026-12-01',
+  }, TODAY);
+  assert.equal(income.type, 'income');
+  assert.equal(income.amount, 1250000);
+  assert.equal(income.category, 'General');
+});
+
+test('legacy transaction fixture rejects unsafe values and impossible dates', () => {
+  const valid = {
+    type: 'expense',
+    description: 'Supermercado',
+    amount: 1000,
+    date: '2026-12-12',
+  };
+  assert.throws(() => normalizeFinancialTransaction({ ...valid, amount: 0 }, TODAY), /monto/);
+  assert.throws(() => normalizeFinancialTransaction({ ...valid, amount: -10 }, TODAY), /monto/);
+  assert.throws(() => normalizeFinancialTransaction({ ...valid, type: 'transfer' }, TODAY), /tipo/);
+  assert.throws(() => normalizeFinancialTransaction({ ...valid, date: '2026-02-30' }, TODAY), /fecha/);
+  assert.throws(() => normalizeFinancialTransaction({ ...valid, date: '2026-12-14' }, TODAY), /fecha/);
 });
