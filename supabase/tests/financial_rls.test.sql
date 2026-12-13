@@ -103,17 +103,17 @@ select lives_ok(
 );
 
 select throws_ok(
-  $insert into public.profiles (user_id, full_name)
-    values ('10000000-0000-4000-8000-000000000001', 'Forged profile')$,
+  $$insert into public.profiles (user_id, full_name)
+    values ('10000000-0000-4000-8000-000000000001', 'Forged profile')$$,
   '42501', null, 'User B cannot forge profile ownership'
 );
 select lives_ok(
-  $update public.profiles set full_name = 'Modified by B'
-    where user_id = '10000000-0000-4000-8000-000000000001'$,
+  $$update public.profiles set full_name = 'Modified by B'
+    where user_id = '10000000-0000-4000-8000-000000000001'$$,
   'User B update of User A profile is filtered'
 );
 select throws_ok(
-  $insert into public.transactions (user_id, type, description, amount, category)
+  $$insert into public.transactions (user_id, type, description, amount, category)
     values ('10000000-0000-4000-8000-000000000001', 'expense', 'Forged transaction', 50, 'Otros')$$,
   '42501', null, 'User B cannot forge transaction ownership'
 );
