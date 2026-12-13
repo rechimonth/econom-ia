@@ -16,7 +16,7 @@ Add these Environment secrets:
 - `SUPABASE_STAGING_DB_URL`: staging PostgreSQL session-pooler connection string from Supabase **Connect**. Keep the password URL-encoded. A direct connection may require IPv6 support on GitHub-hosted runners.
 - `SUPABASE_STAGING_SERVICE_ROLE_KEY`: staging service-role key, only for checking whether the expected Data API tables exist after migration. It must never be a production key.
 
-The CLI release script does not need a production credential or production database URL. Do not add production credentials to the staging Environment.
+The protected workflow runs only from main after the staging PR has been reviewed and merged. When apply is selected, it runs the same two-user pgTAP file against the staging URL after the migrations. The pgTAP transaction rolls back its synthetic rows. The CLI release script does not need a production credential or production database URL. Do not add production credentials to the staging Environment.
 
 ## 2. Local and CI preflight
 
@@ -40,7 +40,7 @@ The staging deployment script requires all of the following to match:
 - the PostgreSQL connection URL contains the expected staging ref
 - a service-role key scoped to staging is present for post-migration table checks
 
-It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The backup must not be committed to Git or uploaded to an uncontrolled public location.
+It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The backup is uploaded only as a short-lived GitHub Actions artifact (three-day retention) from the protected staging Environment, and must not be committed to Git or uploaded to an uncontrolled public location.
 
 Supabase CLI dumps exclude Supabase-managed schemas such as Auth and Storage. For a full project recovery plan, also confirm the Supabase-managed backup/PITR configuration and a tested restore procedure in the dashboard. A schema/data dump alone is not a full Auth/Storage disaster-recovery backup.
 
