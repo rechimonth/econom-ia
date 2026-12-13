@@ -29,3 +29,7 @@ supabase/.temp/
 # Tauri generated artifacts
 src-tauri/target/
 src-tauri/gen/
+
+# Never commit private staging database backups
+.local-backups/
+backups/
