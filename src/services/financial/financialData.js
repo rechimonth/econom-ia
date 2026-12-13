@@ -1,4 +1,4 @@
-import { hasLegacyProfileData, remoteProfileHasUserChanges, toProfilePayload } from './legacyImport.mjs';
+import { hasLegacyProfileData, normalizeFinancialTransaction, remoteProfileHasUserChanges, toProfilePayload } from './legacyImport.mjs';
 import { getSupabaseClient } from '../supabase/client';
 import { getTransactions, getUserProfile } from '../storage';
 
@@ -86,38 +86,7 @@ function toAppTransaction(row) {
 }
 
 function validateTransaction(transaction) {
-  if (!transaction || !['income', 'expense'].includes(transaction.type)) {
-    throw new Error('El tipo de movimiento no es válido.');
-  }
-
-  const description = String(transaction.description || '').trim();
-  if (description.length < 2 || description.length > 100) {
-    throw new Error('La descripción debe tener entre 2 y 100 caracteres.');
-  }
-
-  const amount = Number(transaction.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99) {
-    throw new Error('El monto ingresado no es válido.');
-  }
-
-  const date = String(transaction.date || '');
-  const now = new Date();
-  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00.000Z') : null;
-  const isRealDate = parsedDate && Number.isFinite(parsedDate.getTime())
-    && parsedDate.toISOString().slice(0, 10) === date;
-  if (!isRealDate || date > today) {
-    throw new Error('La fecha del movimiento no es válida.');
-  }
-
-  return {
-    type: transaction.type,
-    description,
-    amount,
-    currency: 'ARS',
-    category: String(transaction.category || 'General').trim().slice(0, 60) || 'General',
-    transaction_date: date,
-  };
+  return normalizeFinancialTransaction(transaction);
 }
 
 export async function listFinancialTransactions() {
