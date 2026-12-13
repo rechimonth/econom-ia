@@ -1,3 +1,4 @@
+import { hasLegacyProfileData, remoteProfileHasUserChanges, toProfilePayload } from './legacyImport.mjs';
 import { getSupabaseClient } from '../supabase/client';
 import { getTransactions, getUserProfile } from '../storage';
 
@@ -25,25 +26,6 @@ function normalizeProfile(row, user) {
     barrio: row.neighborhood || stored.barrio || '',
     integrantesHogar: Number(row.household_members || stored.integrantesHogar || 1),
     hijos: Number(row.children ?? stored.hijos ?? 0),
-  };
-}
-
-function toProfilePayload(profile, userId) {
-  const safeProfile = { ...profile };
-  delete safeProfile.email;
-
-  return {
-    user_id: userId,
-    full_name: String(safeProfile.name || '').trim().slice(0, 120),
-    country: 'Argentina',
-    province: String(safeProfile.provincia || '').trim().slice(0, 100),
-    city: String(safeProfile.ciudad || '').trim().slice(0, 100),
-    neighborhood: String(safeProfile.barrio || '').trim().slice(0, 100),
-    household_members: Math.max(1, Math.min(30, Number(safeProfile.integrantesHogar) || 1)),
-    children: Math.max(0, Math.min(30, Number(safeProfile.hijos) || 0)),
-    profile_data: Object.fromEntries(
-      Object.entries(safeProfile).filter(([key]) => !PROFILE_COLUMNS.includes(key)),
-    ),
   };
 }
 
@@ -350,20 +332,6 @@ export async function importLegacyTransactions(legacyTransactions) {
 
 const LEGACY_PROFILE_IMPORT_OWNER_KEY = 'economia_profile_import_owner';
 const LEGACY_PROFILE_IMPORT_COMPLETED_KEY = 'economia_profile_import_completed_owner';
-
-function hasLegacyProfileData(profile) {
-  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
-  const relevantKeys = [
-    'name', 'provincia', 'ciudad', 'barrio', 'integrantesHogar', 'hijos',
-    'sueldoNeto', 'ingresosExtra', 'alquiler', 'expensasServicios',
-    'vehiculoGasto', 'educacionSalud', 'tarjetaCreditoPromedio',
-    'gastosFijosTotal', 'gastoSupermercadoMensual',
-  ];
-  return relevantKeys.some((key) => {
-    const value = profile[key];
-    return value !== undefined && value !== null && value !== '' && value !== 0;
-  });
-}
 
 /**
  * The legacy browser record is shown to the signed-in user for explicit consent.
