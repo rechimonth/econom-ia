@@ -1,3 +1,4 @@
+import { isImportableLegacyTicket, normalizeLegacyTicket } from './legacyImport.mjs';
 import { getSupabaseClient } from '../supabase/client';
 import { getRecentTickets } from '../storage';
 
@@ -139,27 +140,6 @@ export async function deleteFinancialTicket(ticketId) {
   return data.id;
 }
 
-function normalizeLegacyTicket(ticket, index) {
-  const items = Array.isArray(ticket?.items) ? ticket.items.map((item) => ({
-    description: item.descripcion || item.description || item.nombre || '',
-    quantity: Number(item.cantidad ?? item.quantity ?? 1),
-    unitPrice: Number(item.precioUnitario ?? item.unitPrice ?? item.unit_price ?? 0),
-    lineTotal: Number(item.total ?? item.lineTotal ?? item.line_total ?? 0),
-  })) : [];
-
-  return {
-    legacyId: String(ticket?.id ?? `legacy-ticket-${index}`),
-    merchant: ticket?.comercio || ticket?.merchant || 'Comercio no identificado',
-    merchantType: ticket?.tipoComercio || ticket?.merchantType || '',
-    date: String(ticket?.fecha || ticket?.date || '').slice(0, 10),
-    total: Number(ticket?.total),
-    currency: 'ARS',
-    confidence: Number(ticket?.confianzaOCR ?? ticket?.confidence),
-    source: 'legacy',
-    items,
-  };
-}
-
 export async function getLegacyTicketImportPreview() {
   const { user } = await getAuthenticatedUser();
   const legacyTickets = getRecentTickets();
@@ -175,10 +155,7 @@ export async function getLegacyTicketImportPreview() {
   const blockedByOtherUser = Boolean(ownerId && ownerId !== user.id);
   const alreadyImported = completedOwnerId === user.id;
   const candidates = Array.isArray(legacyTickets)
-    ? legacyTickets.map(normalizeLegacyTicket).filter((ticket) => (
-        ticket.legacyId && ticket.merchant.length >= 2 && Number.isFinite(ticket.total)
-        && ticket.total > 0 && /^\d{4}-\d{2}-\d{2}$/.test(ticket.date)
-      ))
+    ? legacyTickets.map(normalizeLegacyTicket).filter((candidate) => isImportableLegacyTicket(candidate))
     : [];
 
   return {
