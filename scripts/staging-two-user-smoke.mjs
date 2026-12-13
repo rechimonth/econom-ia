@@ -184,14 +184,16 @@ try {
 } finally {
   // Delete only the two Auth users created by this exact run. FK cascades clean
   // up their test rows. Never delete an existing staging or production account.
+  const cleanupFailures = [];
   for (const user of [userA, userB]) {
     if (user?.id) {
       const deletion = await admin.auth.admin.deleteUser(user.id);
-      if (deletion.error) {
-        process.stderr.write('WARNING: could not clean a temporary staging smoke-test Auth user. Review the account created by this run.\n');
-      }
+      if (deletion.error) cleanupFailures.push(user.id);
     }
   }
+  if (cleanupFailures.length) {
+    process.stderr.write('ERROR: cleanup failed for temporary staging Auth user IDs: ' + cleanupFailures.join(', ') + '\n');
+    throw new Error('Staging smoke test cannot pass while temporary Auth accounts remain.');
+  }
 }
-
 process.stdout.write('Completed staging Auth smoke test: ' + results.length + ' assertions passed.\n');
