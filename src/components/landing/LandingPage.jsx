@@ -69,16 +69,23 @@ function DashboardMockup() {
   );
 }
 
-export default function LandingPage() {
+export default function LandingPage({ authError = '' }) {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('signup');
   const [sessionChecked, setSessionChecked] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    getSupabaseClient().auth.getSession().catch(() => null).finally(() => {
-      if (mounted) setSessionChecked(true);
-    });
+    try {
+      getSupabaseClient().auth.getSession().catch((error) => {
+        console.warn('[landing] Session check unavailable:', error);
+      }).finally(() => {
+        if (mounted) setSessionChecked(true);
+      });
+    } catch (error) {
+      console.warn('[landing] Supabase Auth is not configured:', error);
+      setSessionChecked(true);
+    }
     return () => { mounted = false; };
   }, []);
 
@@ -121,6 +128,13 @@ export default function LandingPage() {
       </nav>
 
       <main className="relative z-10">
+        {authError && (
+          <div className="mx-auto mt-5 max-w-4xl px-5 lg:px-8">
+            <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100" role="status">
+              {authError}
+            </div>
+          </div>
+        )}
         <section className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-16 lg:grid-cols-[.9fr_1.1fr] lg:px-8 lg:pt-24">
           <div>
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-xs font-bold text-emerald-200"><Sparkles className="h-3.5 w-3.5" /> Finanzas personales + IA</div>
