@@ -99,7 +99,7 @@ Expected results:
 6. Original localStorage values remain unchanged.
 7. User A cannot read or alter User B records, and vice versa.
 
-The Node fixture tests cover deterministic profile, transaction and ticket normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The protected staging workflow then creates two disposable Auth users with unique run-specific email identities, signs in as each via separate JWT sessions, checks PostgREST RLS visibility and writes, and deletes only those two temporary accounts in a \\`finally\\` cleanup block. These are real authenticated staging sessions, but not existing human-owned accounts.
+The Node fixture tests cover deterministic profile, transaction and ticket normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The protected staging workflow then creates two disposable Auth users with unique run-specific email identities, signs in as each via separate JWT sessions, checks PostgREST RLS visibility and writes, and deletes only those two temporary accounts in a `finally` cleanup block. These are real authenticated staging sessions, but not existing human-owned accounts.
 
 ## 6. Staging smoke-test checklist
 
