@@ -50,7 +50,7 @@ function validateTicket(ticket) {
 
   const items = Array.isArray(ticket.items) ? ticket.items.slice(0, 100).map((item) => {
     const description = String(item?.description || '').trim().slice(0, 160);
-    const quantity = Number(item?.quantity || 1);
+    const quantity = Number(item?.quantity ?? 1);
     const unitPrice = Number(item?.unitPrice ?? item?.unit_price);
     const lineTotal = Number(item?.lineTotal ?? item?.line_total);
     if (!description || !Number.isFinite(quantity) || quantity <= 0
