@@ -129,7 +129,10 @@ function validateTransaction(transaction) {
   const date = String(transaction.date || '');
   const now = new Date();
   const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) {
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00.000Z') : null;
+  const isRealDate = parsedDate && Number.isFinite(parsedDate.getTime())
+    && parsedDate.toISOString().slice(0, 10) === date;
+  if (!isRealDate || date > today) {
     throw new Error('La fecha del movimiento no es válida.');
   }
 
