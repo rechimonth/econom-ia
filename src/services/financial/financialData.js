@@ -198,15 +198,31 @@ export async function deleteFinancialTransaction(transactionId) {
 }
 
 
+const LEGACY_IMPORT_OWNER_KEY = 'economia_transactions_import_owner';
+
 /**
  * Returns browser-local transactions for an explicit, user-confirmed import.
- * Nothing is removed from localStorage by this function.
+ * Nothing is removed from localStorage by this function. A browser marker
+ * prevents the same local dataset from being reassigned to another account.
  */
-export function getLegacyTransactionImportPreview() {
+export async function getLegacyTransactionImportPreview() {
+  const { user } = await getAuthenticatedUser();
   const legacy = getTransactions();
-  return Array.isArray(legacy) ? legacy.filter((transaction) =>
-    transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
-  ) : [];
+  let ownerId = null;
+
+  try {
+    ownerId = window.localStorage.getItem(LEGACY_IMPORT_OWNER_KEY);
+  } catch {
+    // The actual transaction read already degrades to an empty list when
+    // browser storage is unavailable.
+  }
+
+  return {
+    transactions: Array.isArray(legacy) ? legacy.filter((transaction) =>
+      transaction && typeof transaction === 'object' && transaction.id !== undefined && transaction.id !== null
+    ) : [],
+    blockedByOtherUser: Boolean(ownerId && ownerId !== user.id),
+  };
 }
 
 /**
@@ -219,6 +235,16 @@ export async function importLegacyTransactions(legacyTransactions) {
   }
 
   const { supabase, user } = await getAuthenticatedUser();
+  let existingBrowserOwner = null;
+  try {
+    existingBrowserOwner = window.localStorage.getItem(LEGACY_IMPORT_OWNER_KEY);
+  } catch {
+    // Continue; Supabase remains the source of truth.
+  }
+  if (existingBrowserOwner && existingBrowserOwner !== user.id) {
+    throw new Error('Los movimientos locales de este navegador ya están asociados a otra cuenta. No se importaron para proteger la privacidad.');
+  }
+
   const candidates = [];
   let invalid = 0;
 
@@ -283,9 +309,13 @@ export async function importLegacyTransactions(legacyTransactions) {
     throw new Error('La importación se detuvo porque no se pudo guardar un movimiento. Los registros locales se conservaron.');
   }
 
-  return { imported, skipped, total: legacyTransactions.length };
-}
+  if (candidates.length > 0) {
+    try {
+      window.localStorage.setItem(LEGACY_IMPORT_OWNER_KEY, user.id);
+    } catch {
+      // Database-side legacy_id uniqueness still protects same-account retries.
+    }
+  }
 
-export function getLegacyTransactionStorageKey() {
-  return STORAGE_KEYS.transactions;
+  return { imported, skipped, total: legacyTransactions.length };
 }
