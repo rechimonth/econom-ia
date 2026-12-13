@@ -211,7 +211,7 @@ export default function TicketScanner({ onAddTicket, onAskCopilot, setActiveTab 
             <li>• Los tickets se guardan con el identificador de tu cuenta.</li>
             <li>• Las filas y los productos tienen políticas RLS independientes.</li>
             <li>• El alta del ticket y sus productos se realiza en una sola transacción de base de datos.</li>
-            <li>• La foto no se almacena; se conserva sólo el texto extraído y los datos que confirmes.</li>
+            <li>• La foto y el texto bruto del comprobante no se almacenan; sólo se guardan los campos y productos que revises y confirmes.</li>
             <li>• Ningún ticket crea un gasto automáticamente: vos decidís cuándo registrar el movimiento.</li>
           </ul>
         </div>
