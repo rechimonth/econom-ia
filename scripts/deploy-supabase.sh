@@ -36,9 +36,11 @@ expected_ref = sys.argv[2]
 username = unquote(parsed.username or "")
 host = (parsed.hostname or "").lower()
 
-direct = host == f"db.{expected_ref}.supabase.co"
-pooler = host.endswith(".pooler.supabase.com") and username == f"postgres.{expected_ref}"
-if not (direct or pooler):
+project_user = username == f"postgres.{expected_ref}"
+has_password = bool(parsed.password)
+direct = host == f"db.{expected_ref}.supabase.co" and project_user
+pooler = host.endswith(".pooler.supabase.com") and project_user
+if not has_password or not (direct or pooler):
     print(
         "ERROR: The PostgreSQL host/username do not identify the verified staging project. "
         "Use the direct db.<ref>.supabase.co endpoint or the official Supabase pooler with "
