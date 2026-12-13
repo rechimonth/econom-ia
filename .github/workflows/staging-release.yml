@@ -7,6 +7,16 @@ on:
         description: "Type the exact SUPABASE_STAGING_PROJECT_REF"
         required: true
         type: string
+      confirm_managed_backup:
+        description: "Confirm Supabase-managed backup/PITR includes Auth and Storage and restore procedure is known"
+        required: true
+        default: false
+        type: boolean
+      confirm_staging_scope:
+        description: "Confirm this is the isolated staging project and synthetic test accounts/data are approved"
+        required: true
+        default: false
+        type: boolean
       apply_migrations:
         description: "Apply pending migrations after backup and dry-run (false = preview only)"
         required: true
@@ -28,6 +38,9 @@ jobs:
       SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
       SUPABASE_STAGING_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
       SUPABASE_STAGING_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+      SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY: ${{ secrets.SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY }}
+      CONFIRM_MANAGED_BACKUP: ${{ inputs.confirm_managed_backup }}
+      CONFIRM_STAGING_SCOPE: ${{ inputs.confirm_staging_scope }}
       SUPABASE_STAGING_URL: https://${{ vars.SUPABASE_STAGING_PROJECT_REF }}.supabase.co
       CONFIRM_STAGING_MIGRATION: ${{ inputs.apply_migrations && 'yes' || 'no' }}
       SUPABASE_BACKUP_DIR: ${{ runner.temp }}/econom-ia-staging-backup
@@ -46,6 +59,11 @@ jobs:
           [[ -n "$SUPABASE_STAGING_DB_URL" ]] || { echo "Missing staging DB URL secret."; exit 1; }
           [[ -n "$SUPABASE_STAGING_SERVICE_ROLE_KEY" ]] || { echo "Missing staging-only service role secret."; exit 1; }
           [[ -n "$SUPABASE_STAGING_ANON_KEY" ]] || { echo "Missing staging-only anon key secret."; exit 1; }
+          [[ -n "$SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY" && "${#SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY}" -ge 32 ]] || { echo "Missing 32+ character staging backup encryption key."; exit 1; }
+          if [[ "${CONFIRM_STAGING_MIGRATION}" == "yes" ]]; then
+            [[ "${CONFIRM_MANAGED_BACKUP}" == "true" ]] || { echo "Confirm a Supabase-managed backup/PITR and restore path before applying."; exit 1; }
+            [[ "${CONFIRM_STAGING_SCOPE}" == "true" ]] || { echo "Confirm that this is the isolated staging scope before applying."; exit 1; }
+          fi
 
       - name: Checkout reviewed source
         uses: actions/checkout@v4
