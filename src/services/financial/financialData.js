@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '../supabase/client';
-import { getTransactions } from '../storage';
+import { getTransactions, getUserProfile } from '../storage';
 
 const PROFILE_COLUMNS = [
   'name',
@@ -129,7 +129,7 @@ function validateTransaction(transaction) {
   const date = String(transaction.date || '');
   const now = new Date();
   const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || date > today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) {
     throw new Error('La fecha del movimiento no es válida.');
   }
 
@@ -342,4 +342,118 @@ export async function importLegacyTransactions(legacyTransactions) {
   }
 
   return { imported, skipped, total: legacyTransactions.length };
+}
+
+
+const LEGACY_PROFILE_IMPORT_OWNER_KEY = 'economia_profile_import_owner';
+const LEGACY_PROFILE_IMPORT_COMPLETED_KEY = 'economia_profile_import_completed_owner';
+
+function hasLegacyProfileData(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+  const relevantKeys = [
+    'name', 'provincia', 'ciudad', 'barrio', 'integrantesHogar', 'hijos',
+    'sueldoNeto', 'ingresosExtra', 'alquiler', 'expensasServicios',
+    'vehiculoGasto', 'educacionSalud', 'tarjetaCreditoPromedio',
+    'gastosFijosTotal', 'gastoSupermercadoMensual',
+  ];
+  return relevantKeys.some((key) => {
+    const value = profile[key];
+    return value !== undefined && value !== null && value !== '' && value !== 0;
+  });
+}
+
+/**
+ * The legacy browser record is shown to the signed-in user for explicit consent.
+ * It is never deleted, and it cannot be silently assigned to another account.
+ */
+export async function getLegacyFinancialProfileImportPreview() {
+  const { user } = await getAuthenticatedUser();
+  const profile = getUserProfile(null);
+  let ownerId = null;
+  let completedOwnerId = null;
+
+  try {
+    ownerId = window.localStorage.getItem(LEGACY_PROFILE_IMPORT_OWNER_KEY);
+    completedOwnerId = window.localStorage.getItem(LEGACY_PROFILE_IMPORT_COMPLETED_KEY);
+  } catch {
+    // The database remains authoritative when browser storage is unavailable.
+  }
+
+  const blockedByOtherUser = Boolean(ownerId && ownerId !== user.id);
+  const alreadyImported = completedOwnerId === user.id;
+
+  return {
+    profile: blockedByOtherUser || alreadyImported || !hasLegacyProfileData(profile) ? null : profile,
+    blockedByOtherUser,
+    alreadyImported,
+  };
+}
+
+function remoteProfileHasUserChanges(row, user) {
+  if (!row) return false;
+  const defaultName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuario';
+  const profileData = row.profile_data && typeof row.profile_data === 'object'
+    ? row.profile_data
+    : {};
+
+  return Boolean(
+    (row.full_name && row.full_name !== defaultName && row.full_name !== 'Usuario')
+    || row.province
+    || row.city
+    || row.neighborhood
+    || Number(row.household_members || 1) !== 1
+    || Number(row.children || 0) !== 0
+    || Object.keys(profileData).length > 0
+  );
+}
+
+/**
+ * Import only when the remote profile is still at its generated defaults.
+ * This prevents an old browser copy from overwriting newer server-side edits.
+ */
+export async function importLegacyFinancialProfile(legacyProfile) {
+  if (!hasLegacyProfileData(legacyProfile)) {
+    throw new Error('No encontramos un perfil financiero antiguo válido para importar.');
+  }
+
+  const { supabase, user } = await getAuthenticatedUser();
+  let ownerId = null;
+  try {
+    ownerId = window.localStorage.getItem(LEGACY_PROFILE_IMPORT_OWNER_KEY);
+  } catch {
+    // If storage is blocked, database-side pristine checks still prevent overwrites.
+  }
+
+  if (ownerId && ownerId !== user.id) {
+    throw new Error('El perfil antiguo de este navegador está asociado a otra cuenta. No se importó.');
+  }
+
+  const { data: current, error: readError } = await supabase
+    .from('profiles')
+    .select('user_id, full_name, province, city, neighborhood, household_members, children, profile_data')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (readError) throw new Error('No pudimos comprobar el estado de tu perfil en la nube.');
+  if (remoteProfileHasUserChanges(current, user)) {
+    throw new Error('Tu perfil en la nube ya contiene datos. No lo sobrescribimos; copiá los datos antiguos manualmente si necesitás combinar información.');
+  }
+
+  const payload = toProfilePayload(legacyProfile, user.id);
+  const { data, error } = await supabase
+    .from('profiles')
+    .upsert(payload, { onConflict: 'user_id' })
+    .select('user_id, full_name, province, city, neighborhood, household_members, children, profile_data')
+    .single();
+
+  if (error) throw new Error('No se pudo importar el perfil. El registro antiguo sigue intacto en este navegador.');
+
+  try {
+    window.localStorage.setItem(LEGACY_PROFILE_IMPORT_OWNER_KEY, user.id);
+    window.localStorage.setItem(LEGACY_PROFILE_IMPORT_COMPLETED_KEY, user.id);
+  } catch {
+    // No local data is removed; repeat imports are blocked by remote profile checks.
+  }
+
+  return normalizeProfile(data, user);
 }

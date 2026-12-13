@@ -17,7 +17,14 @@ import RetireeModeView from './features/dashboard/RetireeModeView';
 import UserProfileModal from './components/ui/UserProfileModal';
 
 import { PRODUCTS_CATALOG, INFLATION_BENCHMARK } from './data/mockData';
-import { getFinancialProfile, saveFinancialProfile } from './services/financial/financialData';
+import {
+  getFinancialProfile,
+  saveFinancialProfile,
+  getLegacyFinancialProfileImportPreview,
+  importLegacyFinancialProfile,
+} from './services/financial/financialData';
+import BudgetManager from './features/budgets/BudgetManager';
+import FinancialGoals from './features/budgets/FinancialGoals';
 import { getSupabaseClient } from './services/supabase/client';
 import { Bot } from 'lucide-react';
 
@@ -51,6 +58,9 @@ export default function App() {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState('');
   const [recentTickets, setRecentTickets] = useState([]);
+  const [legacyProfilePreview, setLegacyProfilePreview] = useState(null);
+  const [legacyProfileImporting, setLegacyProfileImporting] = useState(false);
+  const [legacyProfileImportError, setLegacyProfileImportError] = useState('');
 
   const loadProfile = async () => {
     setProfileLoading(true);
@@ -81,6 +91,37 @@ export default function App() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    getLegacyFinancialProfileImportPreview()
+      .then((preview) => {
+        if (active) setLegacyProfilePreview(preview);
+      })
+      .catch((error) => {
+        console.warn('[profile] Legacy profile import preview unavailable:', error);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const handleLegacyProfileImport = async () => {
+    if (!legacyProfilePreview?.profile || legacyProfileImporting) return;
+    setLegacyProfileImporting(true);
+    setLegacyProfileImportError('');
+    try {
+      const imported = await importLegacyFinancialProfile(legacyProfilePreview.profile);
+      setUserProfile({ ...EMPTY_PROFILE, ...imported });
+      setLegacyProfilePreview({
+        profile: null,
+        blockedByOtherUser: false,
+        alreadyImported: true,
+      });
+    } catch (error) {
+      setLegacyProfileImportError(error.message || 'No se pudo importar el perfil antiguo.');
+    } finally {
+      setLegacyProfileImporting(false);
+    }
+  };
 
   const handleAskCopilot = (promptText) => {
     setChatPrompt(promptText);
@@ -145,6 +186,21 @@ export default function App() {
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col justify-start">
+          {legacyProfilePreview?.blockedByOtherUser && (
+            <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              El perfil antiguo guardado en este navegador está asociado a otra cuenta. No se importará en esta sesión.
+            </div>
+          )}
+          {legacyProfilePreview?.profile && !legacyProfilePreview.blockedByOtherUser && (
+            <div className="mb-4 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm text-sky-100">
+              <p className="font-bold">Encontramos tu perfil financiero antiguo en este navegador.</p>
+              <p className="mt-1 text-xs text-sky-100/80">Podés copiarlo a tu cuenta. La importación sólo se permite si el perfil en la nube sigue vacío; si ya contiene datos, no se sobrescribe. La copia local no se elimina.</p>
+              {legacyProfileImportError && <p role="alert" className="mt-2 text-xs text-rose-200">{legacyProfileImportError}</p>}
+              <button type="button" onClick={handleLegacyProfileImport} disabled={legacyProfileImporting} className="mt-3 rounded-lg bg-sky-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-60">
+                {legacyProfileImporting ? 'Importando perfil…' : 'Importar perfil financiero antiguo'}
+              </button>
+            </div>
+          )}
           {isMobileFrame ? (
             <div className="mx-auto w-full max-w-[420px] rounded-[36px] p-3 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-4 border-slate-700 shadow-2xl shadow-sky-950/40 relative overflow-hidden my-2">
               <div className="flex justify-center mb-2">
@@ -213,6 +269,10 @@ export default function App() {
         return <SmartShoppingList isRetireeMode={isRetireeMode} />;
       case 'movimientos':
         return <TransactionManager />;
+      case 'presupuestos':
+        return <BudgetManager />;
+      case 'metas':
+        return <FinancialGoals />;
       case 'radar_ieb':
         return <NeighborhoodIndex isRetireeMode={isRetireeMode} />;
       case 'jubilado':

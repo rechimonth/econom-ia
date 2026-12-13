@@ -9,7 +9,10 @@ import {
   Zap,
   Building2,
   Heart,
-  LogOut
+  LogOut,
+  ScanLine,
+  Wallet,
+  Target
 } from 'lucide-react';
 
 export default function Navbar({
@@ -26,6 +29,9 @@ export default function Navbar({
   const navItems = [
     { id: 'lista', label: 'Lista Inteligente', icon: ShoppingCart },
     { id: 'movimientos', label: 'Movimientos', icon: Receipt },
+    { id: 'tickets', label: 'Tickets OCR', icon: ScanLine },
+    { id: 'presupuestos', label: 'Presupuestos', icon: Wallet },
+    { id: 'metas', label: 'Metas', icon: Target },
     { id: 'radar_ieb', label: 'Radar & Índice Barrial', icon: Zap },
     { id: 'copiloto', label: 'Resumen Familiar', icon: Sparkles },
     { id: 'jubilado', label: 'Modo Jubilado', icon: Heart },

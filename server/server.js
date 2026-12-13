@@ -8,6 +8,7 @@ import { aiController } from './controllers/aiController.js';
 import { meController } from './controllers/meController.js';
 import { checkoutController, portalController, cancelController, resumeController } from './controllers/billingController.js';
 import { billingWebhookController } from './controllers/billingWebhookController.js';
+import { ticketOcrController } from './controllers/ticketOcrController.js';
 
 process.on('unhandledRejection', (reason) => {
   console.error('[server] Unhandled promise rejection:', reason);
@@ -47,7 +48,7 @@ app.use(
 );
 
 app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), billingWebhookController);
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '6mb' }));
 
 const ipLimiter = rateLimit({
   windowMs: 60_000,
@@ -75,6 +76,15 @@ const billingActionLimiter = rateLimit({
   message: { error: 'BILLING_RATE_LIMITED', message: 'Too many billing actions. Please try again later.' },
 });
 
+const ticketOcrLimiter = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user_id,
+  message: { error: 'TICKET_OCR_RATE_LIMITED', message: 'Too many ticket OCR requests. Please try again later.' },
+});
+
 const healthLimiter = rateLimit({
   windowMs: 60_000,
   limit: 30,
@@ -89,6 +99,7 @@ app.get('/health', healthLimiter, (_req, res) => {
 
 app.get('/api/me', ipLimiter, authMiddleware, meController);
 app.post('/api/ai', ipLimiter, authMiddleware, perUserAiLimiter, aiController);
+app.post('/api/tickets/ocr', ipLimiter, authMiddleware, ticketOcrLimiter, ticketOcrController);
 app.post('/api/billing/checkout', ipLimiter, authMiddleware, billingActionLimiter, checkoutController);
 app.post('/api/billing/portal', ipLimiter, authMiddleware, billingActionLimiter, portalController);
 app.post('/api/billing/cancel', ipLimiter, authMiddleware, billingActionLimiter, cancelController);
