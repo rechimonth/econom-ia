@@ -29,13 +29,15 @@ The work is isolated from production. No merge, deployment, remote migration, or
 - Added sign-out from the application navigation.
 - Removed the fake initial profile and demo ticket history from the authenticated App bootstrap.
 - Added `supabase/tests/financial_rls.test.sql` with pgTAP coverage for profile/transaction RLS isolation, forged owner IDs, and owner CRUD.
+- Added explicit local transaction import from the browser into the signed-in account, with per-record idempotency keys and a browser ownership marker; local copies are retained.
 - Patched the backend lockfile to body-parser 2.4.0, ip-address 10.7.4, and qs 6.16.1.
 - Patched the frontend to Vite 6.4.4 and source-map-js 1.2.2.
 - Hardened CI permissions to `contents: read`; removed the workflow's direct lockfile commit/push path and unnecessary lockfile reconciliation step.
 
 ### Important behavior and limitations
 
-- Existing browser localStorage records are not deleted or automatically imported. They are currently left untouched to avoid silently assigning old browser data to the wrong account. A user-confirmed import workflow is still required.
+- Existing browser localStorage transactions are not deleted or automatically imported. The movements screen offers a user-confirmed import into the active account, checks duplicates, and blocks reassignment of the same browser dataset to another account. The original browser copy remains intact.
+- Saved local profile fields from the older browser version are not automatically imported; the user can re-enter them in the profile editor. Ticket history is also not part of this transaction import.
 - Ticket history is not yet backed by Supabase; it is held only in current application memory until the ticket-persistence milestone is implemented.
 - Other product areas still contain demonstration datasets. They must not be interpreted as verified current market data.
 - The profile schema stores the existing financial-profile extension fields in `profile_data` while keeping identity and location fields structured.
@@ -73,7 +75,7 @@ The work is isolated from production. No merge, deployment, remote migration, or
 
 ## Remaining work
 
-- User-confirmed import of legacy localStorage transactions.
+- Import of legacy local profile fields from localStorage.
 - Persistent tickets and ticket items.
 - Automated two-user RLS tests in CI.
 - Budgets and financial goals.
