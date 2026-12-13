@@ -48,7 +48,6 @@ app.use(
 );
 
 app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), billingWebhookController);
-app.use(express.json({ limit: '6mb' }));
 
 const ipLimiter = rateLimit({
   windowMs: 60_000,
@@ -93,13 +92,22 @@ const healthLimiter = rateLimit({
   message: { error: 'RATE_LIMITED', message: 'Too many health checks.' },
 });
 
+app.post(
+  '/api/tickets/ocr',
+  ipLimiter,
+  authMiddleware,
+  ticketOcrLimiter,
+  express.json({ limit: '6mb' }),
+  ticketOcrController
+);
+app.use(express.json({ limit: '64kb' }));
+
 app.get('/health', healthLimiter, (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
 app.get('/api/me', ipLimiter, authMiddleware, meController);
 app.post('/api/ai', ipLimiter, authMiddleware, perUserAiLimiter, aiController);
-app.post('/api/tickets/ocr', ipLimiter, authMiddleware, ticketOcrLimiter, ticketOcrController);
 app.post('/api/billing/checkout', ipLimiter, authMiddleware, billingActionLimiter, checkoutController);
 app.post('/api/billing/portal', ipLimiter, authMiddleware, billingActionLimiter, portalController);
 app.post('/api/billing/cancel', ipLimiter, authMiddleware, billingActionLimiter, cancelController);
