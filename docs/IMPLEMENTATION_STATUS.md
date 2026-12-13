@@ -1,104 +1,106 @@
 # ECONOM-IA — Implementation Status
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
-## Work branch
+## Work branch and release boundary
 
-`openhands/econom-ia-scale-foundation`
-
-Base branch: `main`
-
-The work remains isolated in draft PR #1. No merge, production deployment, remote Supabase migration, or Stripe Live operation has been performed.
+- Branch: `openhands/econom-ia-scale-foundation`
+- Base: `main`
+- Pull request: https://github.com/rechimonth/econom-ia/pull/1
+- Changes remain in a draft PR. `main` is untouched.
+- No production deployment, remote Supabase migration, Stripe Live operation or personal data import has been performed from the repository integration.
 
 ## Hito 1 — Authenticated financial data
 
 ### Implemented
 
-- Added additive migration `20261212000000_financial_profiles_transactions.sql`.
-- Added per-user `profiles` and `transactions` tables with owner-only RLS.
-- Added profile creation for new Auth users and backfill for existing Auth users.
-- Added server-side constraints for transaction type, positive amount, currency, description, household counts, and transaction date.
-- Added updated-at triggers and authenticated-only table grants.
-- Added `src/services/financial/financialData.js` for authenticated profile and transaction access.
-- Replaced transaction localStorage CRUD with Supabase CRUD.
-- Added loading, error, and retry states to the movements screen.
-- Connected the profile modal to Supabase and made the Auth email read-only.
-- Protected the authenticated app behind a valid Supabase session and added sign-out.
-- Added explicit import of the old browser-local profile and transactions. The import keeps the original browser copy, requires the signed-in user to start it, and refuses to overwrite a cloud profile that already contains user data.
-- Existing transaction import uses per-record legacy IDs for retry deduplication and a local browser account marker.
+- Additive migration `20261212000000_financial_profiles_transactions.sql`.
+- Per-user `profiles` and `transactions` tables with owner-only RLS and authenticated-only grants.
+- Profile creation for new Auth users and backfill for existing Auth users.
+- Server-side validation for transaction type, positive amount, currency, description, household counts and transaction date.
+- Authenticated profile and transaction access via Supabase.
+- Transaction CRUD with loading, error and retry states.
+- Authenticated app session gate, sign-out, and read-only Auth email in the profile modal.
+- Explicit user-confirmed import of legacy browser profile and transactions. Original localStorage copies are retained.
+- Legacy profile import refuses to overwrite a non-default cloud profile and uses an optimistic `updated_at` check so a concurrent edit in another tab/session wins.
+- Per-user `legacy_id` uniqueness makes transaction import retryable and prevents duplicate records.
 
-## Hito 2 — Budgets, goals, tickets and OCR
+## Hito 2 — Persistent tickets, OCR, budgets and goals
 
-### Implemented
+### Tickets and OCR
 
-- Added additive migration `20261213000000_financial_planning_and_tickets.sql`.
-- Added per-user `budgets`, `financial_goals`, `tickets`, and `ticket_items` tables.
-- Added owner-only RLS policies and authenticated-only grants for every new table.
-- Ticket-item policies also verify that the parent ticket belongs to the active user.
-- Added `create_ticket_with_items`, an invoker-privilege database function that creates a ticket and its line items atomically under the caller's RLS policies.
-- Replaced the simulated ticket scan with JPG/PNG/WebP upload, OCR draft, manual correction, confirmation and persistent history.
-- Added explicit legacy-ticket import with idempotent per-user IDs and retained local browser data.
-- Added an authenticated OCR endpoint at `POST /api/tickets/ocr`, rate-limited to five requests per user per ten minutes and four-megabyte images.
-- The OCR endpoint uses the configured `OPENAI_MODEL`; deploys must configure a vision-capable model and the correct frontend API URL. A model/provider end-to-end OCR request has not been exercised in this CI run.
-- Uploaded images are sent to the configured OCR provider but are not stored in Supabase. Only the user-confirmed structured data and extracted text are persisted.
-- An unreadable receipt date remains blank and must be entered by the user. OCR results are drafts; no ticket is saved until the user confirms it.
+- Additive migration `20261213000000_financial_planning_and_tickets.sql`.
+- Per-user `tickets` and `ticket_items` tables with owner-only RLS, authenticated-only grants and a composite foreign key tying each item to the same owner as its parent ticket.
+- Invoker-privilege PostgreSQL RPC `create_ticket_with_items` creates the ticket and all lines atomically while preserving caller RLS.
+- Explicit legacy ticket preview and import; duplicates are skipped through per-user legacy IDs and local copies are never deleted.
+- Replaced simulated ticket scans with an authenticated OCR draft and persistent history.
+- OCR endpoint: `POST /api/tickets/ocr`, Supabase bearer-token authentication and per-user rate limit of five requests per ten minutes.
+- Supported image types: JPG, PNG and WebP; maximum image payload: 4 MB.
+- The user must explicitly consent before the image is sent to the configured AI provider.
+- Uses OpenAI Responses API strict JSON Schema output with `store: false`. Configure `OPENAI_OCR_MODEL` with a vision-capable model; it falls back to `OPENAI_MODEL`.
+- OCR output is a draft. The user must inspect and confirm the merchant, date, total and item lines before persistence.
+- The app/database do **not** retain the uploaded image or raw OCR text. Only normalized fields and line items reviewed and confirmed by the user are saved. The OCR instructions also exclude card, bank, payment and loyalty identifiers.
+- An unreadable date or amount must be corrected by the user. OCR confidence is an estimate, not a guarantee.
 - Saving a ticket does not automatically create an expense transaction.
-- Added create/edit/delete interfaces for monthly category budgets, with spending calculated from persisted expense transactions.
-- Added create/edit/delete interfaces for financial goals with target amount, declared accumulated amount, due date and progress.
-- Goal accumulated amounts are user-maintained in this version; the app does not move money or connect to bank accounts.
 
-## Data protection and known limits
+### Budgets and goals
 
-- No import routine deletes the older localStorage profile, transactions or tickets.
-- The old profile import is offered only when the browser has legacy profile data. The user must open the app in the same browser where that data exists and choose the import action. This assistant cannot directly read a user's browser localStorage, so no personal profile or ticket records were imported during repository work.
-- The profile importer refuses to overwrite a non-default cloud profile. A user who already has cloud profile data must reconcile fields manually.
-- Legacy import markers live in the browser; users should not clear site data until imports have completed and the remote records have been checked.
-- Budgets summarize expenses by category and calendar month. Category matching is case-insensitive exact text matching; there is no automatic category classification yet.
-- Ticket OCR is dependent on a configured vision-capable model, API key, backend origin/CORS configuration and an end-to-end deployment test.
-- Transactions, budgets, goals and tickets currently use ARS, matching the existing application UI. Multi-currency conversion is not included.
-- Other product areas still contain demonstration datasets. They must not be interpreted as verified current market data.
-- The dependency fixes retained in this branch include backend `body-parser` 2.4.0, `ip-address` 10.7.4, `qs` 6.16.1, and frontend Vite 6.4.4 / `source-map-js` 1.2.2.
-- GitHub Actions permissions are restricted to `contents: read`; the former workflow path that could push lockfile changes has been removed.
+- Per-user monthly category budgets with create/edit/delete and RLS.
+- Spending progress uses persisted expense transactions in the calendar month, with case-insensitive exact category matching.
+- Per-user financial goals with target amount, user-maintained accumulated amount, target date and progress.
+- Deleting a budget or goal does not alter financial transaction history.
+- Goal balances are user-entered; there is no bank feed, automatic transfer or contribution ledger yet.
 
-## Verification status
+## Data protection and limitations
 
-### Passed on current PR head
+- All migrations are additive; no existing user tables are dropped or truncated.
+- No legacy import deletes the old localStorage records.
+- Actual profile, transaction and ticket imports must be initiated in the user's browser session that holds the legacy localStorage data, while signed into the intended account. The repository integration cannot access a browser's localStorage, so no personal user records were imported during this work.
+- The profile importer blocks overwrites of populated cloud profiles and detects concurrent updates. Legacy ownership markers live in the browser; do not clear site data until the imported cloud records are verified.
+- Receipt images are sent to the selected OCR provider only after the user's consent. They are not stored by this application. Provider-side processing/retention is still subject to the provider's current policies and account settings.
+- The OCR API key remains server-side. Do not expose the Supabase service-role key or OpenAI key in frontend environment variables.
+- OCR has not been exercised against a live provider in CI; staging must verify credentials, a vision-capable model, API URL, CORS, consent flow, and representative receipts.
+- Transactions, tickets, budgets and goals currently use ARS. Multi-currency conversion is not included.
+- Ticket values do not become expenses unless the user explicitly creates a separate transaction.
+- Some existing price, inflation and neighborhood benchmark views still contain demonstration data. They must be labeled or replaced with timestamped, licensed and reproducible sources before users rely on them for consequential decisions.
+- Additional scale work remains: pagination/server aggregation, audit events, OCR duplicate detection and reconciliation, backups/restore drills, export/deletion workflows, observability, accessibility and independent security review.
+- Branch CI retains patched dependencies: backend `body-parser` 2.4.0, `ip-address` 10.7.4, `qs` 6.16.1; frontend Vite 6.4.4 and `source-map-js` 1.2.2.
+- GitHub Actions permissions are restricted to `contents: read`; the workflow no longer pushes lockfile changes.
 
-Commit: `999fb4dd05ef8c4e4410b77ec6cac2ab685c0e13`
+## Verification
 
-GitHub Actions run [49055592653](https://github.com/rechimonth/econom-ia/actions/runs/49055592653) completed with success:
+### Confirmed passing
 
-- Frontend: `npm ci`, high-severity dependency audit and Vite production build passed.
-- Backend: `npm ci`, high-severity dependency audit, server syntax check and controller/service syntax checks passed.
-- Database: both additive migrations applied to an isolated local Supabase database; `supabase test db` passed the two-user pgTAP suite: **57 tests, 0 failures**.
+On commit `96355a85b582cac6f0172e8bb67e19b66fc1d111`, GitHub Actions run [49056014501](https://github.com/rechimonth/econom-ia/actions/runs/49056014501) completed successfully:
 
-The pgTAP test creates two Auth users and verifies:
-- Profiles and all financial tables have RLS enabled.
-- Each user sees only their own profile, transactions, budgets, goals, tickets and ticket items.
-- Forged owner IDs are rejected for profiles, transactions, budgets, goals and tickets.
-- A user cannot append a line item to another user's ticket.
-- Cross-user updates/deletes are filtered and do not modify the owner's records.
-- Owners can create, read, update and delete their own financial records.
-- Ticket deletion cascades only to its own child items.
+- Frontend: `npm ci`, high-severity dependency audit and production build.
+- Backend: `npm ci`, high-severity dependency audit and Node syntax checks.
+- Database: isolated local Supabase startup, both additive migrations, then `supabase test db`.
+- pgTAP: **57 tests, 0 failures — Result: PASS**.
+
+The two-user test creates two Auth users and covers profiles, transactions, tickets, ticket items, budgets and goals. It verifies RLS enablement, owner-only visibility, cross-user isolation, forged owner-ID rejection, parent-child ownership and filtered update/delete attempts.
+
+Commit `341eefb096c45865a21ad64358083d486aa5de0d` adds defensive validation for ticket quantities and budget category aggregation. Its CI run is the latest check for this exact PR head and must complete before it is considered green.
 
 ### Not performed
 
-- The database migration was run only inside the ephemeral GitHub Actions Supabase stack. It has **not** been applied to staging or production.
-- No deployment was made.
-- No live OCR request was made to an OpenAI account; provider/model configuration must be verified in the deployed environment.
-- No personal browser-local profile, transaction or ticket data was accessed or imported by the repository integration.
-- Stripe Live and any real financial transaction flow remain untouched.
+- The database migrations have run only in the ephemeral GitHub Actions Supabase stack. They have not been applied to staging or production.
+- No deployment has been made.
+- No live OpenAI OCR request or test with two real Supabase accounts has been performed.
+- No personal browser-local data has been read, migrated or imported by the repository integration.
+- Stripe Live and all real payment operations remain untouched.
 
-## Remaining product work
+## Next release gates
 
-1. Validate staging migration and user-confirmed legacy imports with a backup/restore plan before any production rollout.
-2. Verify OCR end-to-end on real, consented sample receipts and test low-confidence / partially unreadable receipts.
-3. Add pagination and server-side aggregation for large transaction and ticket histories.
-4. Connect persisted transactions and confirmed tickets to the Copilot context with explicit user controls over shared context.
-5. Replace or clearly label demonstration market data; add timestamped, source-backed live prices and inflation data.
-6. Review Economic Twin assumptions and add reproducible calculation tests.
-7. Harden Stripe webhook idempotency/concurrency, add audit logging, operational metrics and alerting.
-8. Add multi-currency support and accessibility/usability testing.
-9. Prepare a staged rollout, privacy documentation and independent security review.
+1. Complete CI for the latest PR head.
+2. Back up a non-production Supabase project, apply the migrations in staging and validate restore before any production change.
+3. Complete the profile/transaction/ticket import in the original browser and reconcile counts before clearing any local data.
+4. Test RLS using two independent real Auth accounts in staging.
+5. Exercise OCR with consented receipts across thermal paper, blur, low light and partial visibility; reconcile line totals against grand total and review low-confidence results.
+6. Add pagination, aggregate queries, audit history, OCR duplicate detection and a goal contribution ledger.
+7. Replace demo price/inflation/neighborhood values with timestamped, licensed, reproducible sources and show their provenance in the UI.
+8. Finish privacy exports/deletion, accessibility, backup/restore, observability, incident response and independent security review.
 
-A high-profile outcome such as Forbes coverage cannot be guaranteed by code changes. It requires a differentiated product, reliable sources, independently defensible results, user adoption, measurable impact and credible operations.
+## Ambition: build a Forbes-calibre company
+
+Code changes alone cannot guarantee press coverage or commercial success. That requires a differentiated consumer problem, trustworthy financial insights, measurable household savings, retained adoption, credible distribution, sustainable unit economics and transparent operations. The current branch is an engineering milestone, not evidence of market traction or a Forbes outcome.
