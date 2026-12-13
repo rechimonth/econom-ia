@@ -51,6 +51,32 @@ export function isValidLegacyIsoDate(value, today = localDateString()) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value <= today;
 }
 
+export function normalizeFinancialTransaction(transaction, today = localDateString()) {
+  if (!transaction || !['income', 'expense'].includes(transaction.type)) {
+    throw new Error('El tipo de movimiento no es válido.');
+  }
+  const description = String(transaction.description || '').trim();
+  if (description.length < 2 || description.length > 100) {
+    throw new Error('La descripción debe tener entre 2 y 100 caracteres.');
+  }
+  const amount = Number(transaction.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99) {
+    throw new Error('El monto ingresado no es válido.');
+  }
+  const date = String(transaction.date || '');
+  if (!isValidLegacyIsoDate(date, today)) {
+    throw new Error('La fecha del movimiento no es válida.');
+  }
+  return {
+    type: transaction.type,
+    description,
+    amount,
+    currency: 'ARS',
+    category: String(transaction.category || 'General').trim().slice(0, 60) || 'General',
+    transaction_date: date,
+  };
+}
+
 export function normalizeLegacyTicket(ticket, index = 0) {
   const source = ticket && typeof ticket === 'object' && !Array.isArray(ticket) ? ticket : {};
   const items = Array.isArray(source.items) ? source.items.map((item) => ({
