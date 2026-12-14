@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+let openaiClient;
 const MODEL = process.env.OPENAI_OCR_MODEL || process.env.OPENAI_MODEL;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'America/Argentina/Buenos_Aires';
@@ -112,7 +112,8 @@ export async function ticketOcrController(req, res) {
       });
     }
 
-    const response = await openai.responses.create({
+    if (!openaiClient) openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    const response = await openaiClient.responses.create({
       model: MODEL,
       store: false,
       max_output_tokens: 1600,
