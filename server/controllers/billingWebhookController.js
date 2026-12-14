@@ -1,4 +1,4 @@
-import { STRIPE_WEBHOOK_SECRET, stripe } from '../lib/stripe.js';
+import { STRIPE_WEBHOOK_SECRET, isStripeConfigured, stripe } from '../lib/stripe.js';
 import { supabaseAdmin } from '../supabaseAdmin.js';
 import { syncStripeSubscription } from '../services/billingService.js';
 
@@ -50,6 +50,8 @@ async function syncSubscriptionById(subscriptionId) {
 }
 
 export async function billingWebhookController(req, res) {
+  if (!isStripeConfigured()) return res.status(503).json({ error: 'BILLING_NOT_CONFIGURED' });
+
   const signature = req.get('stripe-signature');
 
   if (!signature) {
