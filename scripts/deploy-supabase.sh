@@ -113,8 +113,11 @@ rm -f "$BACKUP_DIR/roles.sql" "$BACKUP_DIR/schema.sql" "$BACKUP_DIR/data.sql"
 chmod 600 "$BACKUP_DIR"/*.enc "$BACKUP_DIR"/SHA256SUMS "$BACKUP_DIR"/manifest.txt
 echo "    Encrypted backup and SHA-256 manifest created at $BACKUP_DIR"
 
+# Keep --include-all in both preview and apply: the verified clean staging
+# project has no remote migration history, and the complete local plan must
+# include every pending timestamp, including older/out-of-order migrations.
 echo "==> Previewing unapplied migrations (no schema changes will be made)"
-"${CLI[@]}" db push --db-url "$DB_URL" --dry-run
+"${CLI[@]}" db push --db-url "$DB_URL" --include-all --dry-run
 
 if [ "$APPLY" != "yes" ]; then
   echo "==> Preview only. No migration was applied."
@@ -129,7 +132,7 @@ fi
   || fail "The staging release workflow must run from main. For a local staging-only release, explicitly set ALLOW_NON_MAIN_STAGING_RELEASE=yes."
 
 echo "==> Applying pending migrations to staging only"
-"${CLI[@]}" db push --db-url "$DB_URL" --yes
+"${CLI[@]}" db push --db-url "$DB_URL" --include-all --yes
 
 echo "==> Verifying required application tables through the staging Data API"
 API_URL="https://$PROJECT_REF.supabase.co"
