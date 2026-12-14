@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "billing:create-price": "node scripts/create-pro-price.js"
+    "billing:create-price": "node scripts/create-pro-price.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
