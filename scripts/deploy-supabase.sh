@@ -41,14 +41,26 @@ username = unquote(parsed.username or "")
 host = (parsed.hostname or "").lower()
 
 project_user = username == f"postgres.{expected_ref}"
-has_password = bool(parsed.password)
-direct = host == f"db.{expected_ref}.supabase.co" and project_user
-pooler = host.endswith(".pooler.supabase.com") and project_user
-if not has_password or not (direct or pooler):
+direct_user = username == "postgres"
+password = unquote(parsed.password or "")
+port = parsed.port
+has_password = bool(password) and not any(char in password for char in "[]")
+direct = (
+    host == f"db.{expected_ref}.supabase.co"
+    and direct_user
+    and port == 5432
+)
+session_pooler = (
+    host.endswith(".pooler.supabase.com")
+    and project_user
+    and port == 5432
+)
+if not has_password or not (direct or session_pooler):
     print(
-        "ERROR: The PostgreSQL host/username do not identify the verified staging project. "
-        "Use the direct db.<ref>.supabase.co endpoint or the official Supabase pooler with "
-        "username postgres.<ref>.",
+        "ERROR: The PostgreSQL host, port, or username do not identify the verified staging project. "
+        "Use the direct db.<ref>.supabase.co:5432 endpoint with username postgres, or the "
+        "official Supabase session pooler on port 5432 with username postgres.<ref>. "
+        "Replace the password placeholder with the real URL-encoded database password.",
         file=sys.stderr,
     )
     sys.exit(1)
