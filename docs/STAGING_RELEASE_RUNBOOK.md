@@ -41,7 +41,7 @@ The staging deployment script requires all of the following to match:
 - `SUPABASE_CONFIRM_STAGING_PROJECT_REF` is an exact typed confirmation of that same ref
 - staging ref differs from `SUPABASE_PRODUCTION_PROJECT_REF`
 - when applying, `CONFIRM_MANAGED_BACKUP=true` and `CONFIRM_STAGING_SCOPE=true` attest the managed Auth/Storage recovery path and synthetic-data-only staging scope
-- the PostgreSQL connection URL uses either the direct host `db.<staging-ref>.supabase.co` or an official `*.pooler.supabase.com` host with username `postgres.<staging-ref>`; the script parses the URL rather than trusting a ref substring
+- the PostgreSQL connection URL must use either the direct host `db.<staging-ref>.supabase.co:5432` with username `postgres`, or the official shared **session pooler** host `*.pooler.supabase.com:5432` with username `postgres.<staging-ref>`; copy the exact host from Supabase Connect, and the script validates host, port, username, project ref, and a non-placeholder password
 - a service-role key scoped to staging is present for post-migration table checks
 
 It creates roles, schema and data dumps in a private local backup directory or a short-lived CI workspace, plus a SHA-256 manifest, before running a dry-run. The application dumps are encrypted with AES-256-CBC using PBKDF2 (250,000 iterations) before upload, checksummed, and stored only as a short-lived GitHub Actions artifact (three-day retention) from the protected staging Environment. The encryption key remains in the protected Environment. Backups must not be committed to Git or uploaded to an uncontrolled public location.
