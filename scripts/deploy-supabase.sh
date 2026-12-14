@@ -18,12 +18,16 @@ PRODUCTION_REF="${SUPABASE_PRODUCTION_PROJECT_REF:-}"
 DB_URL="${SUPABASE_STAGING_DB_URL:-}"
 SERVICE_ROLE_KEY="${SUPABASE_STAGING_SERVICE_ROLE_KEY:-}"
 APPLY="${CONFIRM_STAGING_MIGRATION:-no}"
+CONFIRMED_STAGING_REF="${SUPABASE_CONFIRM_STAGING_PROJECT_REF:-}"
+CONFIRM_MANAGED_BACKUP="${CONFIRM_MANAGED_BACKUP:-false}"
+CONFIRM_STAGING_SCOPE="${CONFIRM_STAGING_SCOPE:-false}"
 BACKUP_ENCRYPTION_KEY="${SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY:-}"
 
 [ "$ENVIRONMENT" = "staging" ] || fail "Set SUPABASE_ENVIRONMENT=staging. This script refuses unspecified or production environments."
 [ -n "$STAGING_REF" ] || fail "Set SUPABASE_STAGING_PROJECT_REF to the verified staging project ref."
 [ -n "$PRODUCTION_REF" ] || fail "Set SUPABASE_PRODUCTION_PROJECT_REF so production can be excluded."
 [ "$PROJECT_REF" = "$STAGING_REF" ] || fail "Target ref does not match SUPABASE_STAGING_PROJECT_REF."
+[ "$CONFIRMED_STAGING_REF" = "$PROJECT_REF" ] || fail "Type the exact target in SUPABASE_CONFIRM_STAGING_PROJECT_REF before connecting."
 [ "$PROJECT_REF" != "$PRODUCTION_REF" ] || fail "Refusing to target the production project."
 [[ "$PROJECT_REF" =~ ^[a-z0-9-]{8,40}$ ]] || fail "The supplied staging project ref has an unexpected format."
 [[ "$DB_URL" == postgresql://* || "$DB_URL" == postgres://* ]] || fail "Set SUPABASE_STAGING_DB_URL to the staging Postgres session-pooler or direct connection URL."
@@ -105,6 +109,9 @@ if [ "$APPLY" != "yes" ]; then
   echo "    To apply after reviewing the diff and approving the staging environment, set CONFIRM_STAGING_MIGRATION=yes."
   exit 0
 fi
+
+[ "$CONFIRM_MANAGED_BACKUP" = "true" ] || fail "Confirm that Supabase-managed backup/PITR covers Auth and Storage and the restore path is known."
+[ "$CONFIRM_STAGING_SCOPE" = "true" ] || fail "Confirm that the target is isolated staging and synthetic test data is approved."
 
 [ "${GITHUB_REF:-refs/heads/local}" = "refs/heads/main" ] || [ "${ALLOW_NON_MAIN_STAGING_RELEASE:-no}" = "yes" ] \
   || fail "The staging release workflow must run from main. For a local staging-only release, explicitly set ALLOW_NON_MAIN_STAGING_RELEASE=yes."
