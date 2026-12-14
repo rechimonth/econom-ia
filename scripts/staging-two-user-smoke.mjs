@@ -92,6 +92,16 @@ try {
   assert.equal(profileCrossRead.data, null, 'User B must not read User A profile');
   record('User B cannot read User A profile');
 
+  const profileUpdate = await clientA.from('profiles')
+    .update({ full_name: 'Staging RLS A updated ' + runId })
+    .eq('user_id', userA.id)
+    .select('user_id, full_name')
+    .single();
+  if (profileUpdate.error || profileUpdate.data?.full_name !== 'Staging RLS A updated ' + runId) {
+    fail('User A could not update their own profile.');
+  }
+  record('User A can update and re-read their own profile');
+
   const transactionA = await clientA.from('transactions').insert({
     type: 'expense',
     description: 'Staging smoke A ' + runId,
@@ -167,10 +177,67 @@ try {
     .update({ amount: 1 }).eq('id', transactionA.data.id).select('id');
   if (updateAttempt.error) fail('Cross-user update query returned an unexpected error.');
   assert.equal(updateAttempt.data.length, 0, 'Cross-user update must affect zero rows');
+
+  const deleteAttempt = await clientB.from('transactions')
+    .delete().eq('id', transactionA.data.id).select('id');
+  if (deleteAttempt.error) fail('Cross-user transaction delete returned an unexpected error.');
+  assert.equal(deleteAttempt.data.length, 0, 'Cross-user transaction delete must affect zero rows');
+
+  const ticketDeleteAttempt = await clientB.from('tickets')
+    .delete().eq('id', ticketA.data).select('id');
+  if (ticketDeleteAttempt.error) fail('Cross-user ticket delete returned an unexpected error.');
+  assert.equal(ticketDeleteAttempt.data.length, 0, 'Cross-user ticket delete must affect zero rows');
+
   const confirmA = await clientA.from('transactions').select('amount').eq('id', transactionA.data.id).single();
   if (confirmA.error) fail('User A could not re-read their own transaction.');
   assert.equal(Number(confirmA.data.amount), 1234.56);
-  record('User B update has no effect on User A transaction');
+  const confirmTicketA = await clientA.from('tickets').select('id').eq('id', ticketA.data).single();
+  if (confirmTicketA.error) fail('User A ticket was changed or deleted by User B.');
+  record('User B cannot update or delete User A transaction or ticket');
+
+  const ownTransactionUpdate = await clientA.from('transactions')
+    .update({ amount: 1350.75 }).eq('id', transactionA.data.id).select('amount').single();
+  if (ownTransactionUpdate.error || Number(ownTransactionUpdate.data?.amount) !== 1350.75) {
+    fail('User A could not update their own transaction.');
+  }
+  record('User A can update and read their own transaction');
+
+  const ownTicketUpdate = await clientA.from('tickets')
+    .update({ merchant: 'Staging ticket A updated ' + runId })
+    .eq('id', ticketA.data).select('merchant').single();
+  if (ownTicketUpdate.error || ownTicketUpdate.data?.merchant !== 'Staging ticket A updated ' + runId) {
+    fail('User A could not update their own ticket.');
+  }
+
+  const ownItems = await clientA.from('ticket_items').select('id').eq('ticket_id', ticketA.data);
+  if (ownItems.error || ownItems.data?.length !== 1) fail('User A could not read their own ticket item.');
+  const ownItemUpdate = await clientA.from('ticket_items')
+    .update({ quantity: 2, unit_price: 600, line_total: 1200 })
+    .eq('id', ownItems.data[0].id).select('id').single();
+  if (ownItemUpdate.error || !ownItemUpdate.data?.id) fail('User A could not update their own ticket item.');
+  record('User A can update their own ticket and line item');
+
+  const ownTransactionDelete = await clientA.from('transactions')
+    .delete().eq('id', transactionA.data.id).select('id').single();
+  if (ownTransactionDelete.error || ownTransactionDelete.data?.id !== transactionA.data.id) {
+    fail('User A could not delete their own transaction.');
+  }
+  const deletedTransaction = await clientA.from('transactions')
+    .select('id').eq('id', transactionA.data.id).maybeSingle();
+  if (deletedTransaction.error || deletedTransaction.data !== null) {
+    fail('User A transaction deletion was not persisted.');
+  }
+
+  const ownTicketDelete = await clientA.from('tickets')
+    .delete().eq('id', ticketA.data).select('id').single();
+  if (ownTicketDelete.error || ownTicketDelete.data?.id !== ticketA.data) {
+    fail('User A could not delete their own ticket.');
+  }
+  const remainingItems = await clientA.from('ticket_items').select('id').eq('ticket_id', ticketA.data);
+  if (remainingItems.error || (remainingItems.data?.length ?? 0) !== 0) {
+    fail('Deleting User A ticket did not cascade to its own line items.');
+  }
+  record('User A can delete their own transaction and ticket; ticket items cascade');
 
   const transactionB = await clientB.from('transactions').insert({
     type: 'income',
@@ -180,7 +247,14 @@ try {
   }).select('id').single();
   if (transactionB.error || !transactionB.data?.id) fail('User B own insert failed.');
   await assertNoRows(clientA, 'transactions', transactionB.data.id, 'User A cannot read User B transaction');
-  record('User B can write their own data while User A remains isolated');
+
+  const updateB = await clientB.from('transactions')
+    .update({ amount: 1111.11 }).eq('id', transactionB.data.id).select('amount').single();
+  if (updateB.error || Number(updateB.data?.amount) !== 1111.11) fail('User B could not update their own transaction.');
+  const deleteB = await clientB.from('transactions')
+    .delete().eq('id', transactionB.data.id).select('id').single();
+  if (deleteB.error || deleteB.data?.id !== transactionB.data.id) fail('User B could not delete their own transaction.');
+  record('User B can create, update and delete their own transaction while isolated from User A');
 } finally {
   // Delete only the two Auth users created by this exact run. FK cascades clean
   // up their test rows. Never delete an existing staging or production account.
