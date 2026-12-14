@@ -49,7 +49,9 @@ jobs:
       - name: Audit backend dependencies
         run: npm audit --audit-level=high
       - name: Syntax check backend
-        run: node --check server.js
+        run: node --check server.js && node --check app.js
+      - name: Test backend runtime readiness
+        run: npm test
       - name: Syntax check controllers and services
         shell: bash
         run: |
