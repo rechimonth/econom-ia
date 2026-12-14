@@ -1,29 +1,43 @@
 import Stripe from 'stripe';
 
-const secretKey = process.env.STRIPE_SECRET_KEY;
-const priceId = process.env.STRIPE_PRO_PRICE_ID;
-const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+let stripeClient;
 
-if (!secretKey) {
-  throw new Error('STRIPE_SECRET_KEY is required.');
+export function isStripeConfigured() {
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY
+    && process.env.STRIPE_PRO_PRICE_ID
+    && process.env.STRIPE_WEBHOOK_SECRET
+  );
 }
 
-if (!priceId) {
-  throw new Error('STRIPE_PRO_PRICE_ID is required.');
+function getStripeClient() {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    const error = new Error('STRIPE_NOT_CONFIGURED');
+    error.code = 'STRIPE_NOT_CONFIGURED';
+    throw error;
+  }
+
+  if (!stripeClient) {
+    stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY, {
+      apiVersion: '2026-02-25.clover',
+      maxNetworkRetries: 2,
+      timeout: 30_000,
+    });
+  }
+
+  return stripeClient;
 }
 
-if (!webhookSecret) {
-  throw new Error('STRIPE_WEBHOOK_SECRET is required.');
-}
-
-export const stripe = new Stripe(secretKey, {
-  apiVersion: '2026-02-25.clover',
-  maxNetworkRetries: 2,
-  timeout: 30_000,
+export const stripe = new Proxy({}, {
+  get(_target, property) {
+    const client = getStripeClient();
+    const value = client[property];
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
 });
 
-export const STRIPE_PRO_PRICE_ID = priceId;
-export const STRIPE_WEBHOOK_SECRET = webhookSecret;
+export const STRIPE_PRO_PRICE_ID = process.env.STRIPE_PRO_PRICE_ID || '';
+export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
 export const BILLING_CURRENCY = (process.env.BILLING_CURRENCY || 'usd').toLowerCase();
 export const BILLING_INTERVAL = process.env.BILLING_INTERVAL || 'month';
 export const BILLING_CANCEL_AT_PERIOD_END = process.env.BILLING_CANCEL_AT_PERIOD_END !== 'false';
