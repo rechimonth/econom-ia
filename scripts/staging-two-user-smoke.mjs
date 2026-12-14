@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_STAGING_URL || '';
@@ -30,11 +31,11 @@ const today = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 }).format(new Date());
 const monthStart = today.slice(0, 7) + '-01';
-const runId = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+const runId = randomUUID().replaceAll('-', '').slice(0, 16);
 const emailA = 'economia-staging-a-' + runId + '@example.com';
 const emailB = 'economia-staging-b-' + runId + '@example.com';
-const passwordA = crypto.randomBytes(32).toString('base64url');
-const passwordB = crypto.randomBytes(32).toString('base64url');
+const passwordA = randomBytes(32).toString('base64url');
+const passwordB = randomBytes(32).toString('base64url');
 
 let userA = null;
 let userB = null;
