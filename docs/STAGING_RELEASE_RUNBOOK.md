@@ -18,7 +18,7 @@ Add these Environment secrets:
 - `SUPABASE_STAGING_ANON_KEY`: staging anon/publishable key, used by the two independent user sessions during the staging smoke test.
 - `SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY`: a random passphrase of at least 32 characters, used to encrypt application schema/data/role dumps before artifact upload. Keep the key in the protected Environment, not in the repository.
 
-The protected workflow runs only from main after the staging PR has been reviewed and merged. When apply is selected, it runs the same two-user pgTAP file against the staging URL after the migrations. The pgTAP transaction rolls back its synthetic rows. The CLI release script does not need a production credential or production database URL. Do not add production credentials to the staging Environment.
+The GitHub Actions workflow is the repeatable release path after its workflow definition is available on `main`; it only runs from `main` and checks out reviewed `main` source. **That workflow cannot be used to prove this draft PR against hosted staging before merge.** To keep the PR unmerged until staging validation is complete, use the guarded local pre-merge procedure in section 4 from the reviewed PR branch on a trusted machine. After the PR is merged, the protected workflow can be used for future staging releases. When apply is selected, it runs the same two-user pgTAP file against the staging URL after migrations; pgTAP rolls back its synthetic rows. Neither path needs a production credential or production database URL. Do not add production credentials to the staging Environment.
 
 ## 2. Local and CI preflight
 
@@ -38,7 +38,9 @@ The staging deployment script requires all of the following to match:
 
 - `SUPABASE_ENVIRONMENT=staging`
 - command-line project ref equals `SUPABASE_STAGING_PROJECT_REF`
+- `SUPABASE_CONFIRM_STAGING_PROJECT_REF` is an exact typed confirmation of that same ref
 - staging ref differs from `SUPABASE_PRODUCTION_PROJECT_REF`
+- when applying, `CONFIRM_MANAGED_BACKUP=true` and `CONFIRM_STAGING_SCOPE=true` attest the managed Auth/Storage recovery path and synthetic-data-only staging scope
 - the PostgreSQL connection URL uses either the direct host `db.<staging-ref>.supabase.co` or an official `*.pooler.supabase.com` host with username `postgres.<staging-ref>`; the script parses the URL rather than trusting a ref substring
 - a service-role key scoped to staging is present for post-migration table checks
 
@@ -66,19 +68,41 @@ Supabase CLI dumps exclude Supabase-managed schemas such as Auth and Storage. Fo
 
 Run without the apply confirmation:
 
+First load the staging-only credentials from a local secret manager or protected shell environment; do not paste them into chat, commit them, or save them in shell history. Then set the non-secret confirmations and run a preview:
+
 ```bash
-SUPABASE_ENVIRONMENT=staging \
-SUPABASE_STAGING_PROJECT_REF='<verified-staging-ref>' \
-SUPABASE_PRODUCTION_PROJECT_REF='<verified-production-ref>' \
-SUPABASE_STAGING_DB_URL='<staging-session-pooler-url>' \
-SUPABASE_STAGING_SERVICE_ROLE_KEY='<staging-service-role-key>' \
-SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY='<32+-character-random-passphrase>' \
-./scripts/deploy-supabase.sh '<verified-staging-ref>'
+export SUPABASE_ENVIRONMENT=staging
+export SUPABASE_CONFIRM_STAGING_PROJECT_REF="$SUPABASE_STAGING_PROJECT_REF"
+export SUPABASE_STAGING_URL="https://${SUPABASE_STAGING_PROJECT_REF}.supabase.co"
+export CONFIRM_STAGING_MIGRATION=no
+./scripts/deploy-supabase.sh "$SUPABASE_STAGING_PROJECT_REF"
 ```
 
 Inspect the backup manifest, checksum and `supabase db push --dry-run` output. A preview run does not apply migrations.
 
-Only after a reviewer approves the exact target and dry-run, trigger the workflow again with `apply_migrations=true`, `confirm_managed_backup=true` and `confirm_staging_scope=true`. The required GitHub Environment reviewer must approve. The workflow refuses a missing environment label, missing production deny-list, mismatched project ref, missing backup connection URL, missing staging service-role/anon key or missing encryption key. It also requires an explicit attestation that Supabase-managed backup/PITR covers Auth and Storage and that a restore path is known.
+### Pre-merge staging validation from the reviewed PR branch
+
+Because the GitHub Actions workflow is intentionally restricted to `main`, do **not** merge this PR merely to make that workflow dispatchable. To complete the staging gate before merge, run the same guarded script locally from the reviewed PR branch on a trusted machine. The staging-only variables `SUPABASE_STAGING_PROJECT_REF`, `SUPABASE_PRODUCTION_PROJECT_REF`, `SUPABASE_STAGING_DB_URL`, `SUPABASE_STAGING_SERVICE_ROLE_KEY`, `SUPABASE_STAGING_ANON_KEY` and `SUPABASE_STAGING_BACKUP_ENCRYPTION_KEY` must already be loaded into the process environment from a secure store.
+
+After the preview has been reviewed by a second person and the Supabase dashboard confirms a recoverable Auth/Storage backup, explicitly attest to the isolated synthetic-data scope and apply:
+
+```bash
+export SUPABASE_ENVIRONMENT=staging
+export SUPABASE_CONFIRM_STAGING_PROJECT_REF="$SUPABASE_STAGING_PROJECT_REF"
+export SUPABASE_STAGING_URL="https://${SUPABASE_STAGING_PROJECT_REF}.supabase.co"
+export CONFIRM_MANAGED_BACKUP=true
+export CONFIRM_STAGING_SCOPE=true
+export CONFIRM_STAGING_MIGRATION=yes
+export ALLOW_NON_MAIN_STAGING_RELEASE=yes
+npm ci
+./scripts/deploy-supabase.sh "$SUPABASE_STAGING_PROJECT_REF"
+supabase test db --db-url "$SUPABASE_STAGING_DB_URL" --yes
+node scripts/staging-two-user-smoke.mjs
+```
+
+The local non-main override is explicit and does not relax the staging/production ref checks, exact typed-ref check, PostgreSQL host/username validation, encrypted backup, checksum or preview requirement. Stop and investigate on any non-zero exit. The two-user smoke test creates two disposable Auth users with separate sessions and removes only those users in its cleanup block. Do not merge the PR until the local staging pgTAP and authenticated smoke test both pass and a restore rehearsal is signed off.
+
+After the PR is merged, the GitHub workflow can be triggered from `main` with `apply_migrations=true`, `confirm_managed_backup=true` and `confirm_staging_scope=true`. The required GitHub Environment reviewer must approve. The workflow and script both refuse a missing or mismatched project ref, missing production deny-list, missing backup connection URL, missing staging service-role/anon key or missing encryption key. They also require explicit confirmation that Supabase-managed backup/PITR covers Auth and Storage and that the target is an isolated staging project.
 
 ## 5. Representative import validation
 
@@ -99,15 +123,17 @@ Expected results:
 6. Original localStorage values remain unchanged.
 7. User A cannot read or alter User B records, and vice versa.
 
-The Node fixture tests cover deterministic profile, transaction and ticket normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The protected staging workflow then creates two disposable Auth users with unique run-specific email identities, signs in as each via separate JWT sessions, checks PostgREST RLS visibility and writes, and deletes only those two temporary accounts in a `finally` cleanup block. These are real authenticated staging sessions, but not existing human-owned accounts.
+The Node fixture tests cover deterministic profile, transaction and ticket normalization and rejection rules. The pgTAP tests cover database-side two-user RLS and ownership boundaries. The staging smoke test creates two disposable Auth users with unique run-specific email identities, signs in as each via separate JWT sessions, verifies private profile reads and updates, creates transactions/tickets/items/budgets/goals, checks cross-user read/update/delete isolation, verifies owner updates/deletes and ticket-item cascade deletion, and deletes only those two temporary accounts in a `finally` cleanup block. These are real authenticated staging sessions, but not existing human-owned accounts.
 
 ## 6. Staging smoke-test checklist
 
 - [ ] The automated run creates and then successfully deletes its two disposable Auth accounts.
 - [ ] Login works for two separate staging accounts.
-- [ ] Each account can create/read/update/delete its own profile and transactions.
-- [ ] A cannot select, update, delete or attach ticket items to B's rows; B cannot do the reverse.
-- [ ] Budget and goal operations are isolated by user.
+- [ ] Each account can read only its own profile; User A can update its own profile.
+- [ ] Each account can create/read its own transaction; each can update and delete its own test transaction.
+- [ ] A cannot select, update or delete B's transaction/ticket; B cannot do the reverse.
+- [ ] User A can update its own ticket and line item, delete its ticket, and confirm only its own line items cascade.
+- [ ] Budget and goal creation/reads are isolated by user; full owner CRUD is covered by pgTAP.
 - [ ] Profile import preview uses a synthetic browser profile and does not overwrite a populated remote profile.
 - [ ] Ticket and transaction import previews reject malformed dates, totals and quantities.
 - [ ] Import retries do not duplicate records.
