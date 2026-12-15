@@ -36,15 +36,26 @@ export default function AuthModal({ isOpen, mode = 'signup', onClose, onSuccess 
     } catch (error) {
       console.error('[auth] Magic-link error:', error);
       setStatus('error');
+      const errorCode = error?.code || error?.error_code;
       const detail = [
-        typeof error?.code === 'string' ? error.code : '',
+        typeof errorCode === 'string' ? errorCode : '',
         Number.isFinite(error?.status) ? `HTTP ${error.status}` : '',
         typeof error?.message === 'string' ? error.message : '',
       ].filter(Boolean).join(' — ');
+
+      let userMessage = 'No pudimos enviar el enlace. Revisá el email e intentá nuevamente.';
+      if (errorCode === 'over_email_send_rate_limit') {
+        userMessage = 'Se alcanzó el límite de correos de prueba de Supabase: 2 por hora para todo el proyecto. No sigas reintentando ahora. Para habilitar registros normales y más envíos, configurá un proveedor SMTP propio en Supabase.';
+      } else if (errorCode === 'email_address_not_authorized') {
+        userMessage = 'El correo de prueba no está autorizado por el servicio de email predeterminado de Supabase. Configurá un proveedor SMTP propio para enviar confirmaciones a cualquier usuario.';
+      } else if (errorCode === 'over_request_rate_limit') {
+        userMessage = 'Se alcanzó el límite temporal de solicitudes de autenticación desde esta conexión. Esperá unos minutos antes de volver a intentar.';
+      }
+
       const diagnostic = import.meta.env.VITE_AUTH_DEBUG === 'true' && detail
         ? ` Diagnóstico: ${detail}`
         : '';
-      setMessage(`No pudimos enviar el enlace. Revisá el email e intentá nuevamente.${diagnostic}`);
+      setMessage(`${userMessage}${diagnostic}`);
     }
   };
 
