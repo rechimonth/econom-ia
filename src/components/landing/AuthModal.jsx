@@ -36,7 +36,15 @@ export default function AuthModal({ isOpen, mode = 'signup', onClose, onSuccess 
     } catch (error) {
       console.error('[auth] Magic-link error:', error);
       setStatus('error');
-      setMessage('No pudimos enviar el enlace. Revisá el email e intentá nuevamente.');
+      const detail = [
+        typeof error?.code === 'string' ? error.code : '',
+        Number.isFinite(error?.status) ? `HTTP ${error.status}` : '',
+        typeof error?.message === 'string' ? error.message : '',
+      ].filter(Boolean).join(' — ');
+      const diagnostic = import.meta.env.VITE_AUTH_DEBUG === 'true' && detail
+        ? ` Diagnóstico: ${detail}`
+        : '';
+      setMessage(`No pudimos enviar el enlace. Revisá el email e intentá nuevamente.${diagnostic}`);
     }
   };
 
