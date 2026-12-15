@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { X, Mail, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { getSupabaseClient } from '../../services/supabase/client';
 
-export default function AuthModal({ isOpen, onClose, onSuccess }) {
+export default function AuthModal({ isOpen, mode = 'signup', onClose, onSuccess }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('idle');
   const [message, setMessage] = useState('');
@@ -19,11 +19,14 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
     try {
       const supabase = getSupabaseClient();
+      // Use the deployed app URL for email callbacks; never fall back to localhost in production.
+      const configuredRedirect = import.meta.env.VITE_AUTH_REDIRECT_URL?.trim();
+      const emailRedirectTo = configuredRedirect || window.location.origin;
       const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
         options: {
-          emailRedirectTo: `${window.location.origin}/#app`,
-          shouldCreateUser: true,
+          emailRedirectTo,
+          shouldCreateUser: mode !== 'signin',
         },
       });
 
@@ -33,7 +36,26 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
     } catch (error) {
       console.error('[auth] Magic-link error:', error);
       setStatus('error');
-      setMessage('No pudimos enviar el enlace. Revisá el email e intentá nuevamente.');
+      const errorCode = error?.code || error?.error_code;
+      const detail = [
+        typeof errorCode === 'string' ? errorCode : '',
+        Number.isFinite(error?.status) ? `HTTP ${error.status}` : '',
+        typeof error?.message === 'string' ? error.message : '',
+      ].filter(Boolean).join(' — ');
+
+      let userMessage = 'No pudimos enviar el enlace. Revisá el email e intentá nuevamente.';
+      if (errorCode === 'over_email_send_rate_limit') {
+        userMessage = 'Se alcanzó el límite de correos de prueba de Supabase: 2 por hora para todo el proyecto. No sigas reintentando ahora. Para habilitar registros normales y más envíos, configurá un proveedor SMTP propio en Supabase.';
+      } else if (errorCode === 'email_address_not_authorized') {
+        userMessage = 'El correo de prueba no está autorizado por el servicio de email predeterminado de Supabase. Configurá un proveedor SMTP propio para enviar confirmaciones a cualquier usuario.';
+      } else if (errorCode === 'over_request_rate_limit') {
+        userMessage = 'Se alcanzó el límite temporal de solicitudes de autenticación desde esta conexión. Esperá unos minutos antes de volver a intentar.';
+      }
+
+      const diagnostic = import.meta.env.VITE_AUTH_DEBUG === 'true' && detail
+        ? ` Diagnóstico: ${detail}`
+        : '';
+      setMessage(`${userMessage}${diagnostic}`);
     }
   };
 
@@ -69,7 +91,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
             <Mail className="h-6 w-6" />
           </div>
 
-          <h2 id="auth-title" className="text-2xl font-black text-white">Entrá a Econom-IA</h2>
+          <h2 id="auth-title" className="text-2xl font-black text-white">{mode === 'signin' ? 'Iniciá sesión en Econom-IA' : 'Creá tu cuenta en Econom-IA'}</h2>
           <p className="mt-2 text-sm leading-6 text-slate-400">
             Usamos un enlace mágico para que puedas entrar sin recordar contraseñas.
           </p>
@@ -115,7 +137,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                 disabled={status === 'loading'}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3.5 font-black text-slate-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60"
               >
-                {status === 'loading' ? 'Enviando…' : 'Recibir enlace seguro'}
+                {status === 'loading' ? 'Enviando…' : mode === 'signin' ? 'Enviar enlace para ingresar' : 'Crear cuenta y recibir enlace'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>

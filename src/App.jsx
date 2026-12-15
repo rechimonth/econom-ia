@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from './components/layout/Navbar';
 import { ToastProvider } from './components/feedback/ToastProvider';
 import CopilotWidget from './features/ai-advisor/CopilotWidget';
@@ -16,19 +16,36 @@ import NeighborhoodIndex from './features/dashboard/NeighborhoodIndex';
 import RetireeModeView from './features/dashboard/RetireeModeView';
 import UserProfileModal from './components/ui/UserProfileModal';
 
+import { PRODUCTS_CATALOG, INFLATION_BENCHMARK } from './data/mockData';
 import {
-  INITIAL_USER_PROFILE,
-  PRODUCTS_CATALOG,
-  RECENT_SCANNED_TICKETS,
-  INFLATION_BENCHMARK,
-} from './data/mockData';
-import {
-  getRecentTickets,
-  getUserProfile,
-  saveRecentTickets,
-  saveUserProfile,
-} from './services/storage';
+  getFinancialProfile,
+  saveFinancialProfile,
+  getLegacyFinancialProfileImportPreview,
+  importLegacyFinancialProfile,
+} from './services/financial/financialData';
+import BudgetManager from './features/budgets/BudgetManager';
+import FinancialGoals from './features/budgets/FinancialGoals';
+import { getSupabaseClient } from './services/supabase/client';
 import { Bot } from 'lucide-react';
+
+const EMPTY_PROFILE = {
+  name: 'Usuario',
+  email: '',
+  provincia: '',
+  ciudad: '',
+  barrio: '',
+  integrantesHogar: 1,
+  hijos: 0,
+  sueldoNeto: 0,
+  ingresosExtra: 0,
+  alquiler: 0,
+  expensasServicios: 0,
+  vehiculoGasto: 0,
+  educacionSalud: 0,
+  tarjetaCreditoPromedio: 0,
+  gastosFijosTotal: 0,
+  gastoSupermercadoMensual: 0,
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('lista');
@@ -37,8 +54,74 @@ export default function App() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [chatPrompt, setChatPrompt] = useState('');
 
-  const [userProfile, setUserProfile] = useState(() => getUserProfile(INITIAL_USER_PROFILE));
-  const [recentTickets, setRecentTickets] = useState(() => getRecentTickets(RECENT_SCANNED_TICKETS));
+  const [userProfile, setUserProfile] = useState(EMPTY_PROFILE);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
+  const [recentTickets, setRecentTickets] = useState([]);
+  const [legacyProfilePreview, setLegacyProfilePreview] = useState(null);
+  const [legacyProfileImporting, setLegacyProfileImporting] = useState(false);
+  const [legacyProfileImportError, setLegacyProfileImportError] = useState('');
+
+  const loadProfile = async () => {
+    setProfileLoading(true);
+    setProfileError('');
+    try {
+      const profile = await getFinancialProfile();
+      setUserProfile({ ...EMPTY_PROFILE, ...profile });
+    } catch (error) {
+      console.error('[profile] Unable to load the authenticated profile:', error);
+      setProfileError(error.message || 'No se pudo cargar tu perfil.');
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    getFinancialProfile()
+      .then((profile) => {
+        if (active) setUserProfile({ ...EMPTY_PROFILE, ...profile });
+      })
+      .catch((error) => {
+        console.error('[profile] Unable to load the authenticated profile:', error);
+        if (active) setProfileError(error.message || 'No se pudo cargar tu perfil.');
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getLegacyFinancialProfileImportPreview()
+      .then((preview) => {
+        if (active) setLegacyProfilePreview(preview);
+      })
+      .catch((error) => {
+        console.warn('[profile] Legacy profile import preview unavailable:', error);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const handleLegacyProfileImport = async () => {
+    if (!legacyProfilePreview?.profile || legacyProfileImporting) return;
+    setLegacyProfileImporting(true);
+    setLegacyProfileImportError('');
+    try {
+      const imported = await importLegacyFinancialProfile(legacyProfilePreview.profile);
+      setUserProfile({ ...EMPTY_PROFILE, ...imported });
+      setLegacyProfilePreview({
+        profile: null,
+        blockedByOtherUser: false,
+        alreadyImported: true,
+      });
+    } catch (error) {
+      setLegacyProfileImportError(error.message || 'No se pudo importar el perfil antiguo.');
+    } finally {
+      setLegacyProfileImporting(false);
+    }
+  };
 
   const handleAskCopilot = (promptText) => {
     setChatPrompt(promptText);
@@ -46,17 +129,46 @@ export default function App() {
   };
 
   const handleAddScannedTicket = (ticket) => {
-    setRecentTickets((previousTickets) => {
-      const nextTickets = [ticket, ...previousTickets];
-      saveRecentTickets(nextTickets);
-      return nextTickets;
-    });
+    setRecentTickets((previousTickets) => [ticket, ...previousTickets]);
   };
 
-  const handleSaveProfile = (updatedProfile) => {
-    saveUserProfile(updatedProfile);
-    setUserProfile(updatedProfile);
+  const handleSaveProfile = async (updatedProfile) => {
+    const savedProfile = await saveFinancialProfile(updatedProfile);
+    setUserProfile({ ...EMPTY_PROFILE, ...savedProfile });
+    return savedProfile;
   };
+
+  const handleSignOut = async () => {
+    const { error } = await getSupabaseClient().auth.signOut();
+    if (error) {
+      console.error('[auth] Sign out failed:', error);
+    }
+  };
+
+  if (profileLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-emerald-400" />
+          <p className="mt-4 text-sm">Cargando tu perfil financiero…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (profileError) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+        <div className="max-w-md rounded-2xl border border-rose-500/30 bg-slate-900 p-6 text-center">
+          <h1 className="text-lg font-bold text-white">No pudimos cargar tu perfil</h1>
+          <p className="mt-2 text-sm text-slate-400">{profileError}</p>
+          <button type="button" onClick={loadProfile} className="mt-5 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ToastProvider>
@@ -66,6 +178,7 @@ export default function App() {
           setActiveTab={setActiveTab}
           userProfile={userProfile}
           onOpenProfile={() => setIsProfileOpen(true)}
+          onSignOut={handleSignOut}
           isMobileFrame={isMobileFrame}
           setIsMobileFrame={setIsMobileFrame}
           isRetireeMode={isRetireeMode}
@@ -73,6 +186,21 @@ export default function App() {
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col justify-start">
+          {legacyProfilePreview?.blockedByOtherUser && (
+            <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              El perfil antiguo guardado en este navegador está asociado a otra cuenta. No se importará en esta sesión.
+            </div>
+          )}
+          {legacyProfilePreview?.profile && !legacyProfilePreview.blockedByOtherUser && (
+            <div className="mb-4 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm text-sky-100">
+              <p className="font-bold">Encontramos tu perfil financiero antiguo en este navegador.</p>
+              <p className="mt-1 text-xs text-sky-100/80">Podés copiarlo a tu cuenta. La importación sólo se permite si el perfil en la nube sigue vacío; si ya contiene datos, no se sobrescribe. La copia local no se elimina.</p>
+              {legacyProfileImportError && <p role="alert" className="mt-2 text-xs text-rose-200">{legacyProfileImportError}</p>}
+              <button type="button" onClick={handleLegacyProfileImport} disabled={legacyProfileImporting} className="mt-3 rounded-lg bg-sky-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-60">
+                {legacyProfileImporting ? 'Importando perfil…' : 'Importar perfil financiero antiguo'}
+              </button>
+            </div>
+          )}
           {isMobileFrame ? (
             <div className="mx-auto w-full max-w-[420px] rounded-[36px] p-3 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-4 border-slate-700 shadow-2xl shadow-sky-950/40 relative overflow-hidden my-2">
               <div className="flex justify-center mb-2">
@@ -141,6 +269,10 @@ export default function App() {
         return <SmartShoppingList isRetireeMode={isRetireeMode} />;
       case 'movimientos':
         return <TransactionManager />;
+      case 'presupuestos':
+        return <BudgetManager />;
+      case 'metas':
+        return <FinancialGoals />;
       case 'radar_ieb':
         return <NeighborhoodIndex isRetireeMode={isRetireeMode} />;
       case 'jubilado':

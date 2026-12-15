@@ -54,7 +54,15 @@ export default function ChatCopilot({ userProfile, recentTickets, initialPrompt 
           ? 'Alcanzaste el límite mensual disponible para tu plan. Revisá los planes Pro para continuar.'
           : error instanceof AiApiError && error.code === 'AI_RATE_LIMITED'
             ? 'Se alcanzó el límite temporal de solicitudes. Esperá unos segundos y probá nuevamente.'
-            : 'Hubo un error al consultar el asistente. Probá nuevamente en unos segundos.';
+            : error instanceof AiApiError && error.code === 'SUPABASE_BACKEND_NOT_CONFIGURED'
+              ? 'El servidor todavía no tiene configurada la credencial de Supabase necesaria para validar tu cuenta. El administrador debe completar la configuración del backend.'
+              : error instanceof AiApiError && error.code === 'AI_NOT_CONFIGURED'
+                ? 'El asistente todavía no está habilitado en este entorno. Falta configurar la clave y el modelo de OpenAI en el servidor.'
+                : error instanceof AiApiError && error.code === 'QUOTA_SERVICE_UNAVAILABLE'
+                  ? 'El servicio de límites de consultas está temporalmente indisponible. Probá nuevamente más tarde.'
+                  : error instanceof AiApiError && error.code === 'CORS_ORIGIN_NOT_ALLOWED'
+                    ? 'La dirección de esta aplicación no está autorizada para conectarse con el servidor. Revisá la configuración de dominios.'
+                    : 'Hubo un error al consultar el asistente. Revisá la conexión e intentá nuevamente más tarde.';
       setMessages((current) => [...current, { id: `err_${Date.now()}`, role: 'assistant', text, timestamp: new Date() }]);
     } finally {
       requestInFlightRef.current = false;

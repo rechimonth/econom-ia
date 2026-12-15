@@ -8,7 +8,11 @@ import {
   Monitor,
   Zap,
   Building2,
-  Heart
+  Heart,
+  LogOut,
+  ScanLine,
+  Wallet,
+  Target
 } from 'lucide-react';
 
 export default function Navbar({
@@ -16,6 +20,7 @@ export default function Navbar({
   setActiveTab,
   userProfile,
   onOpenProfile,
+  onSignOut,
   isMobileFrame,
   setIsMobileFrame,
   isRetireeMode,
@@ -24,6 +29,9 @@ export default function Navbar({
   const navItems = [
     { id: 'lista', label: 'Lista Inteligente', icon: ShoppingCart },
     { id: 'movimientos', label: 'Movimientos', icon: Receipt },
+    { id: 'tickets', label: 'Tickets OCR', icon: ScanLine },
+    { id: 'presupuestos', label: 'Presupuestos', icon: Wallet },
+    { id: 'metas', label: 'Metas', icon: Target },
     { id: 'radar_ieb', label: 'Radar & Índice Barrial', icon: Zap },
     { id: 'copiloto', label: 'Resumen Familiar', icon: Sparkles },
     { id: 'jubilado', label: 'Modo Jubilado', icon: Heart },
@@ -92,6 +100,16 @@ export default function Navbar({
               <span className="block font-medium leading-none text-slate-100">{userProfile.name.split(' ')[0]}</span>
               <span className="text-[10px] text-slate-400">{userProfile.barrio || userProfile.ciudad}</span>
             </div>
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">Salir</span>
           </button>
         </div>
       </div>

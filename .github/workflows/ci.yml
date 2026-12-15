@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   frontend:
@@ -21,6 +21,10 @@ jobs:
           cache: npm
       - name: Install frontend dependencies
         run: npm ci
+      - name: Validate representative legacy imports
+        run: npm run test:imports
+      - name: Check staging migration shell scripts
+        run: bash -n scripts/deploy-supabase.sh scripts/apply-migrations-via-api.sh && node --check scripts/staging-two-user-smoke.mjs
       - name: Audit production dependencies
         run: npm audit --audit-level=high
       - name: Build frontend
@@ -40,31 +44,34 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - name: Reconcile backend lockfile
-        run: npm install --package-lock-only --ignore-scripts
       - name: Install backend dependencies
         run: npm ci
       - name: Audit backend dependencies
         run: npm audit --audit-level=high
       - name: Syntax check backend
-        run: node --check server.js
+        run: node --check server.js && node --check app.js
+      - name: Test backend runtime readiness
+        run: npm test
       - name: Syntax check controllers and services
         shell: bash
         run: |
           find controllers services lib scripts -type f -name '*.js' -print0 \
             | xargs -0 -n1 node --check
-      - name: Commit reconciled backend lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        working-directory: .
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if git diff --quiet -- server/package-lock.json; then
-            echo "Backend lockfile already synchronized."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add server/package-lock.json
-          git commit -m "chore: sync backend npm lockfile [skip ci]"
-          git push
+
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start isolated local database
+        run: supabase db start
+      - name: Run database and RLS tests
+        run: supabase test db
+      - name: Stop local database
+        if: always()
+        run: supabase stop --no-backup

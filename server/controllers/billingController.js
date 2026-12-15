@@ -1,6 +1,12 @@
 import { createCheckoutSession, createPortalSession, cancelSubscriptionAtPeriodEnd, resumeSubscription } from '../services/billingService.js';
+import { isStripeConfigured } from '../lib/stripe.js';
+
+function stripeUnavailable(res) {
+  return res.status(503).json({ error: 'BILLING_NOT_CONFIGURED', message: 'La facturación todavía no está configurada en este entorno.' });
+}
 
 export async function checkoutController(req, res) {
+  if (!isStripeConfigured()) return stripeUnavailable(res);
   try {
     const result = await createCheckoutSession({
       userId: req.user_id,
@@ -19,6 +25,7 @@ export async function checkoutController(req, res) {
 }
 
 export async function portalController(req, res) {
+  if (!isStripeConfigured()) return stripeUnavailable(res);
   try {
     const session = await createPortalSession({ userId: req.user_id });
     return res.status(200).json({ url: session.url });
@@ -33,6 +40,7 @@ export async function portalController(req, res) {
 }
 
 export async function cancelController(req, res) {
+  if (!isStripeConfigured()) return stripeUnavailable(res);
   try {
     const subscription = await cancelSubscriptionAtPeriodEnd(req.user_id);
     return res.status(200).json({ subscription });
@@ -47,6 +55,7 @@ export async function cancelController(req, res) {
 }
 
 export async function resumeController(req, res) {
+  if (!isStripeConfigured()) return stripeUnavailable(res);
   try {
     const subscription = await resumeSubscription(req.user_id);
     return res.status(200).json({ subscription });

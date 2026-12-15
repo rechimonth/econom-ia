@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../supabaseAdmin.js';
+import { getSupabaseAdmin } from '../supabaseAdmin.js';
 
 export async function authMiddleware(req, res, next) {
   try {
@@ -23,7 +23,7 @@ export async function authMiddleware(req, res, next) {
     const {
       data: { user },
       error,
-    } = await supabaseAdmin.auth.getUser(token);
+    } = await getSupabaseAdmin().auth.getUser(token);
 
     if (error || !user) {
       return res.status(401).json({
@@ -37,10 +37,16 @@ export async function authMiddleware(req, res, next) {
 
     return next();
   } catch (error) {
+    if (error?.code === 'SUPABASE_ADMIN_NOT_CONFIGURED') {
+      return res.status(503).json({
+        error: 'SUPABASE_BACKEND_NOT_CONFIGURED',
+        message: 'La autenticación del servidor todavía no está configurada para este entorno.',
+      });
+    }
     console.error('[auth] Unexpected authentication error:', error);
-    return res.status(401).json({
-      error: 'AUTH_INVALID',
-      message: 'Unable to validate authentication.',
+    return res.status(503).json({
+      error: 'AUTH_SERVICE_UNAVAILABLE',
+      message: 'No pudimos validar la sesión en este momento.',
     });
   }
 }
