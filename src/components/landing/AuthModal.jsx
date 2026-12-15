@@ -19,10 +19,13 @@ export default function AuthModal({ isOpen, mode = 'signup', onClose, onSuccess 
 
     try {
       const supabase = getSupabaseClient();
+      // Use the deployed app URL for email callbacks; never fall back to localhost in production.
+      const configuredRedirect = import.meta.env.VITE_AUTH_REDIRECT_URL?.trim();
+      const emailRedirectTo = configuredRedirect || window.location.origin;
       const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo,
           shouldCreateUser: mode !== 'signin',
         },
       });
